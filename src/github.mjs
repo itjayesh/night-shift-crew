@@ -13,7 +13,7 @@ function forbidMain(branch) {
 }
 
 function ghArgs(repo, args) {
-  return ['--repo', repo, ...args];
+  return [...args, '--repo', repo];
 }
 
 export function createGitHub({ execFn = defaultExec, cwd, repo, baseBranch = 'main' }) {
@@ -31,6 +31,18 @@ export function createGitHub({ execFn = defaultExec, cwd, repo, baseBranch = 'ma
     async checkoutBase() {
       await run(execFn, 'git', ['checkout', baseBranch], cwd);
       await run(execFn, 'git', ['pull', '--ff-only'], cwd);
+    },
+    async hasCommitsAhead(branch) {
+      try {
+        const { stdout } = await run(execFn, 'git', ['rev-list', '--count', `origin/${baseBranch}..${branch}`], cwd);
+        return Number(stdout || 0) > 0;
+      } catch {
+        return false;
+      }
+    },
+    async discardChanges() {
+      await run(execFn, 'git', ['checkout', '--', '.'], cwd);
+      await run(execFn, 'git', ['clean', '-fd'], cwd);
     },
     async commitAll(message) {
       const { stdout } = await run(execFn, 'git', ['status', '--porcelain'], cwd);

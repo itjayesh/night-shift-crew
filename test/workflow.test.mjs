@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { runIssue } from '../src/workflow.mjs';
+import { loadLedger } from '../src/ledger.mjs';
+
+function tempRoot() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'night-shift-test-'));
+}
+
+function baseIssue() {
+  return { key: 'SONAR-12345678', rule: 'javascript:S100', file: 'src/a.js', line: 12, message: 'fix me' };
+}
+
+function fakeDeps(overrides = {}) {
+  const calls = { tirion: 0, push: 0, pr: 0, merge: 0, close: 0, ready: 0, checkoutBase: 0, ensureBranch: 0, commitAll: 0, discard: 0 };
+  const github = {
+    async checkoutBase() { calls.checkoutBase += 1; },
+    async ensureBranch() { calls.ensureBranch += 1; },
+    async hasCommitsAhead() { return false; },
+    async commitAll() { calls.commitAll += 1; return true; },
+    async discardChanges() { calls.discard += 1; },
+    async pushBranch() { calls.push += 1; },
+    async findOrCreateDraftPr() { calls.pr += 1; return { number: 7, url: 'https://example.test/pr/7' }; },
+    async markReady() { calls.ready += 1; },
+    async squashMerge() { calls.merge += 1; },
+    async closePr() { calls.close += 1; },
+  };
+  const sonar = { async prGate() { return overrides.gate; } };
+  const runTirionFix = async () => { calls.tirion += 1; return overrides.tirion ?? { ok: true, summary: 'done', tokens: 3, usd: 0.01, sessionId: 'sess-1' }; };
+  const log = () => {};
+  const config = { targetDir: '.', tirionTimeoutSec: 1, omegaModel: { id: 'test-model' }, gatePollSec: 0, gateTimeoutMin: 1, ...overrides.config };
+  return { calls, deps: { github, sonar, runTirionFix, config, log } };
+}
+
+test('fresh issue with OK gate ends merged and calls Tirion once', async () => {
+  const rootDir = tempRoot();
+  const { calls, deps } = fakeDeps({ gate: { status: 'OK', conditions: [] } });
+  const result = await runIssue({ issue: baseIssue(), night: 'night-1', rootDir, deps });
+  assert.equal(result.status, 'merged');
+  assert.equal(calls.tirion, 1);
+  assert.equal(calls.pr, 1);
+  assert.equal(calls.merge, 1);
+});
+
+test('gate ERROR ends closed with a reason', async () => {
+  const rootDir = tempRoot();
+  const { deps } = fakeDeps({ gate: { status: 'ERROR', conditions: [{ metricKey: 'coverage', actual: '40', threshold: '80' }] } });
+  const result = await runIssue({ issue: baseIssue(), night: 'night-2', rootDir, deps });
+  assert.equal(result.status, 'closed');
+  assert.match(result.reason, /quality gate failed/i);
+});
+
+test('no change from Tirion ends skipped and opens no PR', async () => {
+  const rootDir = tempRoot();
+  const { calls, deps } = fakeDeps({ tirion: { ok: false, summary: 'no changes', tokens: 0, usd: 0, sessionId: 'sess-2' }, gate: { status: 'OK', conditions: [] } });
+  const result = await runIssue({ issue: baseIssue(), night: 'night-3', rootDir, deps });
+  assert.equal(result.status, 'skipped');
+  assert.equal(calls.pr, 0);
+  assert.equal(calls.merge, 0);
+});
+
+test('already merged issue is skipped without calling anything', async () => {
+  const rootDir = tempRoot();
+  const issue = baseIssue();
+  fs.mkdirSync(path.join(rootDir, 'state', 'night-4'), { recursive: true });
+  fs.writeFileSync(path.join(rootDir, 'state', 'night-4', 'ledger.json'), JSON.stringify([{ key: issue.key, status: 'merged' }]));
+  const { calls, deps } = fakeDeps({ gate: { status: 'OK', conditions: [] } });
+  const result = await runIssue({ issue, night: 'night-4', rootDir, deps });
+  assert.equal(result.status, 'merged');
+  assert.equal(calls.tirion, 0);
+  assert.equal(calls.checkoutBase, 0);
+  assert.equal(loadLedger(rootDir, 'night-4')[0].status, 'merged');
+});
