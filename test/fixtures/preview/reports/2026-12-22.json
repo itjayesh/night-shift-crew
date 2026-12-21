@@ -1,0 +1,14 @@
+{
+  "night": "2026-12-22",
+  "startedAt": "2026-12-22T21:04:00.000Z",
+  "finishedAt": "2026-12-23T01:06:00.000Z",
+  "summary": "4 fixes merged, 2 gate rejections, 1 crash survived, and the crew is still working on one live issue.",
+  "counts": {
+    "merged": 4,
+    "rejected": 2,
+    "skipped": 1,
+    "crashesSurvived": 1
+  },
+  "costUsd": 0.41,
+  "sonarProject": "itjayesh_target-repo"
+}

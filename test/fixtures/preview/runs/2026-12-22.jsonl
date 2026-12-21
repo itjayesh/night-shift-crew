@@ -1,0 +1,44 @@
+{"night":"2026-12-22","actor":"crew","message":"shift opened for itjayesh/target-repo on main","ts":"2026-12-22T21:04:00.000Z"}
+{"night":"2026-12-22","actor":"planner","message":"picked 8 issues from SonarQube backlog","ts":"2026-12-22T21:08:00.000Z"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S1854 in src/utils/date.js","ts":"2026-12-22T21:09:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"opened branch nightshift/S1854-date-window","ts":"2026-12-22T21:12:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion fix ready for S1854","ts":"2026-12-22T21:18:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"tests passed for S1854","ts":"2026-12-22T21:24:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"quality gate PASSED for PR #18","ts":"2026-12-22T21:31:00.000Z"}
+{"night":"2026-12-22","actor":"reporter","message":"merged PR #18","ts":"2026-12-22T21:41:00.000Z"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S1128 in src/server/routes/report.js","ts":"2026-12-22T21:44:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"opened branch nightshift/S1128-unused-import","ts":"2026-12-22T21:45:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion fix ready for S1128","ts":"2026-12-22T21:49:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"tests passed for S1128","ts":"2026-12-22T21:53:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"quality gate PASSED for PR #19","ts":"2026-12-22T21:58:00.000Z"}
+{"night":"2026-12-22","actor":"reporter","message":"merged PR #19","ts":"2026-12-22T22:02:00.000Z"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S1481 in src/metrics/cost.js","ts":"2026-12-22T22:04:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"opened branch nightshift/S1481-unused-local","ts":"2026-12-22T22:06:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion fix ready for S1481","ts":"2026-12-22T22:11:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"tests passed for S1481","ts":"2026-12-22T22:15:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"quality gate PASSED for PR #20","ts":"2026-12-22T22:18:00.000Z"}
+{"night":"2026-12-22","actor":"reporter","message":"merged PR #20","ts":"2026-12-22T22:20:00.000Z"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S6606 in src/ui/status-pill.js","ts":"2026-12-22T22:22:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"opened branch nightshift/S6606-status-pill","ts":"2026-12-22T22:24:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion fix ready for S6606","ts":"2026-12-22T22:29:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"tests passed for S6606","ts":"2026-12-22T22:33:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"quality gate PASSED for PR #21","ts":"2026-12-22T22:38:00.000Z"}
+{"night":"2026-12-22","actor":"reporter","message":"merged PR #21","ts":"2026-12-22T22:40:00.000Z"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S2699 in test/server.test.mjs","ts":"2026-12-22T22:42:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"opened branch nightshift/S2699-preview-banner","ts":"2026-12-22T22:45:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion fix ready for S2699","ts":"2026-12-22T22:54:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"tests passed for S2699","ts":"2026-12-22T23:01:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"quality gate FAILED for PR #22","ts":"2026-12-22T23:06:00.000Z"}
+{"night":"2026-12-22","actor":"crew","message":"closed PR #22 after gate failure: coverage fell to 78.8% and a new flaky smoke warning appeared","ts":"2026-12-22T23:09:00.000Z"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S5869 in src/parser/log.js","ts":"2026-12-22T23:10:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"opened branch nightshift/S5869-log-regex","ts":"2026-12-22T23:12:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion fix ready for S5869","ts":"2026-12-22T23:18:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"process stopped (desktop reboot during audit replay)","ts":"2026-12-22T23:20:00.000Z"}
+{"night":"2026-12-22","actor":"crew","message":"picked up again: S5869 from step 3 of 5 (open_pr), finished steps are not repeated","ts":"2026-12-22T23:26:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"quality gate FAILED for PR #23","ts":"2026-12-22T23:28:00.000Z"}
+{"night":"2026-12-22","actor":"crew","message":"closed PR #23 after gate failure: log warnings were recategorised and the audit diff stopped being trustworthy","ts":"2026-12-22T23:31:00.000Z"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S905 in src/cli/open-report.js","ts":"2026-12-22T23:34:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"opened branch nightshift/S905-report-open","ts":"2026-12-22T23:36:00.000Z"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion fix ready for S905","ts":"2026-12-22T23:46:00.000Z"}
+{"night":"2026-12-22","actor":"verifier","message":"tests passed for S905","ts":"2026-12-22T23:52:00.000Z"}
+{"night":"2026-12-22","actor":"planner","message":"queued javascript:S3776 in src/dashboard/render-log.js for the next pass","ts":"2026-12-22T23:58:00.000Z"}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Night Shift Crew — Control Room</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/dashboard/app.css">
+</head>
+<body>
+  <main class="page-shell control-room-shell">
+    <div id="preview-banner" class="preview-banner" hidden>PREVIEW DATA — not a real run</div>
+    <header class="topbar">
+      <div class="brand-lockup">
+        <div class="moon-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" role="img" focusable="false"><path d="M20.8 4.4a10.8 10.8 0 1 0 6.8 19.2 11.8 11.8 0 1 1-6.8-19.2Z" fill="currentColor"/></svg>
+        </div>
+        <div class="brand-copy">
+          <h1>Night Shift Crew</h1>
+        </div>
+        <div id="repo-chip" class="repo-chip mono">Waiting for tonight's shift</div>
+      </div>
+      <nav class="header-link-row" aria-label="Primary">
+        <a class="morning-link" href="/report">Morning report →</a>
+      </nav>
+      <div class="status-cluster">
+        <div id="shift-pill" class="shift-pill off">
+          <span class="shift-dot" aria-hidden="true"></span>
+          <span class="shift-label">OFF SHIFT</span>
+          <span id="elapsed-time" class="mono">00:00:00</span>
+        </div>
+        <p id="checkpoint-note" class="checkpoint-note">checkpoint saved --s ago</p>
+      </div>
+    </header>
+
+    <section id="empty-state" class="empty-state panel" hidden></section>
+
+    <div id="dashboard-content">
+      <section id="stats" class="stats-grid" aria-label="Overview"></section>
+
+      <section class="layout-grid">
+        <div class="layout-main">
+          <section class="panel crew-panel">
+            <div class="section-head">
+              <h2>The crew</h2>
+              <p class="section-meta mono">4 agents · sequential handoff</p>
+            </div>
+            <div id="crew" class="crew-grid"></div>
+          </section>
+
+          <section class="panel current-panel">
+            <div class="section-head"><h2>Current job</h2></div>
+            <div id="current-job"></div>
+          </section>
+
+          <div class="bottom-grid">
+            <section class="panel">
+              <div class="section-head"><h2>Crash safety</h2></div>
+              <div id="crash"></div>
+            </section>
+            <section class="panel">
+              <div class="section-head"><h2>Quality gate</h2></div>
+              <div id="gate"></div>
+            </section>
+          </div>
+        </div>
+
+        <aside class="panel log-panel">
+          <div class="section-head">
+            <h2>Run log</h2>
+            <p class="section-meta mono">live stream</p>
+          </div>
+          <div id="log" class="run-log"></div>
+        </aside>
+      </section>
+    </div>
+  </main>
+  <script src="/dashboard/control-room.js" type="module"></script>
+</body>
+</html>

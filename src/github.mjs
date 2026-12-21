@@ -44,10 +44,18 @@ export function createGitHub({ execFn = defaultExec, cwd, repo, baseBranch = 'ma
       await run(execFn, 'git', ['checkout', '--', '.'], cwd);
       await run(execFn, 'git', ['clean', '-fd'], cwd);
     },
-    async commitAll(message) {
-      const { stdout } = await run(execFn, 'git', ['status', '--porcelain'], cwd);
-      if (!(stdout || '').trim()) return false;
-      await run(execFn, 'git', ['add', '-A'], cwd);
+    async commitAll(message, issueFile = null) {
+      const { stdout } = await run(execFn, 'git', ['diff', '--name-only', `origin/${baseBranch}...HEAD`], cwd);
+      const changed = (stdout || '').trim().split(/\r?\n/).filter(Boolean);
+      const lockfiles = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml']);
+      for (const file of changed) {
+        if (lockfiles.has(path.basename(file)) && !(issueFile && path.normalize(file) === path.normalize(issueFile))) {
+          await run(execFn, 'git', ['checkout', '--', file], cwd);
+        }
+      }
+      const allowed = changed.filter((file) => !lockfiles.has(path.basename(file)) || (issueFile && path.normalize(file) === path.normalize(issueFile)));
+      if (!allowed.length) return false;
+      await run(execFn, 'git', ['add', '--', ...allowed], cwd);
       await run(execFn, 'git', ['commit', '-m', message], cwd);
       return true;
     },

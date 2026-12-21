@@ -8,7 +8,7 @@ import {
 
 function envForTirion(env) {
   const out = {};
-  for (const key of ['OPENAI_API_KEY', 'TIRION_SETTINGS_PATH', 'PATH']) {
+  for (const key of ['OPENAI_API_KEY', 'TIRION_SETTINGS_PATH', 'PATH', 'SystemRoot', 'windir', 'ComSpec', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'HOME', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData', 'TEMP', 'TMP', 'NODE_PATH', 'npm_config_cache']) {
     if (env?.[key]) out[key] = env[key];
   }
   for (const [key, value] of Object.entries(env || {})) {
@@ -63,7 +63,7 @@ export async function runTirionFix({ issue, targetDir, timeoutSec, promptDir, ti
   const json = parseFinalJson(result.stdout);
   const usage = usageSummary(json);
   return {
-    ok: json?.outcome?.status === 'completed',
+    ok: json?.outcome?.status === 'completed' || Boolean(json?.outcome?.changed),
     summary: json?.final_text ?? result.summary ?? '',
     tokens: usage.tokens,
     usd: usage.usd,

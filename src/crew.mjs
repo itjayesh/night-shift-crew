@@ -8,7 +8,7 @@ import { loadLedger, saveLedger, upsertIssue } from './ledger.mjs';
 import { nightId, writeLog } from './log.mjs';
 import { planNight } from './planner.mjs';
 import { buildReportData, writeMorningReport } from './reporter.mjs';
-import { runIssue } from './workflow.mjs';
+import { runIssue, safeKey } from './workflow.mjs';
 import { runTirionFix } from './tirion.mjs';
 
 function sleep(ms) {
@@ -33,6 +33,14 @@ function issueKeySet(items) {
   return new Set(items.map((item) => item.key));
 }
 
+function shiftFileFor(rootDir, night) {
+  return path.join(rootDir, 'state', night, 'shift.json');
+}
+
+function issueCheckpointFile(rootDir, night, issueKey) {
+  return path.join(rootDir, 'state', night, 'issues', safeKey(issueKey), 'checkpoint.json');
+}
+
 async function defaultExec(cmd, args, opts) {
   const { execFile } = await import('node:child_process');
   return new Promise((resolve, reject) => {
@@ -44,12 +52,19 @@ async function defaultExec(cmd, args, opts) {
 }
 
 export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
-  const night = nightId(deps?.now ? new Date(deps.now()) : new Date());
-  const stateDir = path.join(rootDir, 'state', night);
-  const shiftFile = path.join(stateDir, 'shift.json');
-  const planFile = path.join(stateDir, 'plan.json');
-  const ledgerFile = path.join(stateDir, 'ledger.json');
   const now = deps?.now || (() => Date.now());
+  if (process.platform === 'win32') {
+    const tirionDir = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'tirion');
+    if (tirionDir && !process.env.PATH?.split(path.delimiter).includes(tirionDir)) {
+      process.env.PATH = `${tirionDir}${path.delimiter}${process.env.PATH || ''}`;
+    }
+  }
+  const currentNow = () => now();
+  const currentDate = new Date(currentNow());
+  let night = nightId(currentDate);
+  let stateDir = path.join(rootDir, 'state', night);
+  let shiftFile = shiftFileFor(rootDir, night);
+  const planFile = path.join(stateDir, 'plan.json');
   const sleepFn = deps?.sleep || sleep;
   const exec = deps?.exec || defaultExec;
   const github = deps?.github || createGitHub({ cwd: cfg.targetDir, repo: cfg.targetRepo, baseBranch: cfg.baseBranch, execFn: exec });
@@ -58,15 +73,31 @@ export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
   const runTirion = deps?.runTirionFix || runTirionFix;
   const log = (actor, message, extra = {}) => writeLog(rootDir, { night, actor, message, ...extra });
 
+  fs.mkdirSync(path.join(rootDir, 'state'), { recursive: true });
+  const nights = fs.existsSync(path.join(rootDir, 'state')) ? fs.readdirSync(path.join(rootDir, 'state')).filter((entry) => fs.existsSync(path.join(rootDir, 'state', entry, 'shift.json'))) : [];
+  const candidates = nights.map((entry) => ({ night: entry, shift: readJson(path.join(rootDir, 'state', entry, 'shift.json')) })).filter(({ shift }) => shift && !shift.finishedAt);
+  candidates.sort((a, b) => new Date(b.shift.startedAt).getTime() - new Date(a.shift.startedAt).getTime());
+  const active = candidates.find(({ shift }) => currentNow() - new Date(shift.startedAt).getTime() < cfg.shiftHours * 60 * 60 * 1000);
+  if (active) {
+    night = active.night;
+    stateDir = path.join(rootDir, 'state', night);
+    shiftFile = shiftFileFor(rootDir, night);
+    log('crew', `continuing the shift that started at ${active.shift.startedAt}`);
+  }
   fs.mkdirSync(stateDir, { recursive: true });
-  if (!fs.existsSync(shiftFile)) writeJson(shiftFile, { startedAt: new Date(now()).toISOString(), resumes: 0 });
-  const shift = readJson(shiftFile, { startedAt: new Date(now()).toISOString(), resumes: 0 });
+  const initialShift = readJson(shiftFile, null) || { startedAt: new Date(currentNow()).toISOString(), resumes: 0 };
+  if (!fs.existsSync(shiftFile)) writeJson(shiftFile, initialShift);
+  const shift = initialShift;
+  process.env.OPENAI_API_KEY ||= cfg.openaiApiKey;
+  process.env.TIRION_SETTINGS_PATH ||= path.join(rootDir, 'config', 'tirion-settings.toml');
   const startedAt = new Date(shift.startedAt).getTime();
 
   const report = async () => {
     const ledger = loadLedger(rootDir, night);
     const data = buildReportData({ ledger, night, startedAt: shift.startedAt, finishedAt: new Date(now()).toISOString(), debtBefore: shift.debtBefore || 0, debtAfter: await sonar.debtMinutes(), tokens: shift.tokens || 0, usd: shift.usd || 0, resumes: shift.resumes || 0 });
     await writeMorningReport({ data: { ...data, repo: cfg.targetRepo }, model: cfg.omegaModel, runAgentFn, rootDir });
+    shift.finishedAt = data.finishedAt;
+    writeJson(shiftFile, shift);
     log('crew', `shift over, report at reports/${night}.md`);
   };
 
@@ -82,6 +113,7 @@ export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
   log('crew', 'preflight: gh auth status');
   await exec('gh', ['auth', 'status'], { cwd: rootDir });
   if (!cfg.dryRun) {
+    log('crew', `preflight: tirion found at ${path.join(process.env.LOCALAPPDATA || '', 'Programs', 'tirion', 'tirion.exe')}`);
     log('crew', 'preflight: tirion --version');
     await exec('tirion', ['--version'], { cwd: rootDir });
   }
@@ -100,32 +132,61 @@ export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
     plan = { picked: planned.picked, skipped: planned.skipped, tokens: planned.tokens || 0, traceId: planned.traceId };
     writeJson(planFile, plan);
     shift.tokens = (shift.tokens || 0) + (planned.tokens || 0);
-    saveLedger(rootDir, night, issues.map((issue) => ({ ...issue, status: plan.picked.some((picked) => picked.key === issue.key) ? 'planned' : 'skipped' })));
+    writeJson(shiftFile, shift);
+    saveLedger(rootDir, night, [...planned.picked.map((issue) => ({ ...issue, status: 'planned' })), ...planned.skipped.map((issue) => ({ ...issue, status: 'planner-skipped' }))]);
   }
 
-  const pickedKeys = issueKeySet(plan?.picked || []);
-  const plannedIssues = loadLedger(rootDir, night).filter((issue) => pickedKeys.has(issue.key));
+  const finishedNotice = loadLedger(rootDir, night).filter((x) => ['merged', 'closed', 'failed'].includes(x.status)).length;
+  if (finishedNotice) log('crew', `skipping ${finishedNotice} finished issues from earlier in this shift`);
+  const plannedIssues = loadLedger(rootDir, night).filter((issue) => issue.status === 'planned');
   for (const issue of plannedIssues) {
     if (await stopIfNeeded()) return;
     if ((shift.tokens || 0) >= cfg.nightTokenCap) {
       log('crew', 'token cap reached, no new issues tonight');
       break;
     }
+    const checkpointFile = issueCheckpointFile(rootDir, night, issue.key);
+    if (fs.existsSync(checkpointFile) && !issue.finishedAt) {
+      shift.resumes = (shift.resumes || 0) + 1;
+      writeJson(shiftFile, shift);
+    }
     const result = await runIssue({ issue, night, rootDir, deps: { github, sonar, config: cfg, log, runTirionFix: runTirion, runAgentFn } });
     shift.tokens = (shift.tokens || 0) + (result.tokens || 0);
     shift.usd = (shift.usd || 0) + (result.usd || 0);
-    const current = readJson(shiftFile, shift);
-    current.resumes = (current.resumes || 0) + (result.reason && String(result.reason).includes('RESUMED') ? 1 : 0);
-    writeJson(shiftFile, current);
+    writeJson(shiftFile, shift);
   }
 
   const until = startedAt + cfg.shiftHours * 60 * 60 * 1000;
+  let nextRefresh = now() + 30 * 60 * 1000;
   while (now() < until) {
     if (await stopIfNeeded()) return;
+    if (now() >= nextRefresh) {
+      const freshIssues = await sonar.listIssues();
+      const used = new Set(loadLedger(rootDir, night).map((item) => item.key));
+      const remaining = freshIssues.filter((item) => !used.has(item.key));
+      if (remaining.length) {
+        const planned = await planNight({ issues: remaining, maxIssues: cfg.maxIssuesPerNight, model: cfg.omegaModel, runAgentFn });
+        if (planned.picked.length) {
+          plan.picked.push(...planned.picked);
+          plan.skipped.push(...planned.skipped);
+          writeJson(planFile, plan);
+          saveLedger(rootDir, night, [...loadLedger(rootDir, night).filter((item) => item.status !== 'planned'), ...planned.picked.map((issue) => ({ ...issue, status: 'planned' })), ...planned.skipped.map((issue) => ({ ...issue, status: 'planner-skipped' }))]);
+          log('crew', `planned ${planned.picked.length} more issues from a fresh wave`);
+          for (const issue of planned.picked) {
+            if ((shift.tokens || 0) >= cfg.nightTokenCap) break;
+            const result = await runIssue({ issue, night, rootDir, deps: { github, sonar, config: cfg, log, runTirionFix: runTirion, runAgentFn } });
+            shift.tokens = (shift.tokens || 0) + (result.tokens || 0);
+            shift.usd = (shift.usd || 0) + (result.usd || 0);
+            writeJson(shiftFile, shift);
+          }
+        }
+      }
+      nextRefresh = now() + 30 * 60 * 1000;
+    }
     const elapsed = now() - startedAt;
     const hours = Math.floor(elapsed / 3600000);
     const minutes = Math.floor((elapsed % 3600000) / 60000);
-    log('crew', `on shift, ${loadLedger(rootDir, night).filter((x) => x.status === 'merged' || x.status === 'closed' || x.status === 'skipped').length}/${plan?.picked?.length || 0} issues done, ${hours}h${minutes}m elapsed`);
+    log('crew', `on shift, ${loadLedger(rootDir, night).filter((x) => x.status === 'merged' || x.status === 'closed' || x.status === 'failed').length}/${plan?.picked?.length || 0} issues done, ${hours}h${minutes}m elapsed`);
     await sleepFn(600000);
     if (await stopIfNeeded()) return;
   }
@@ -134,6 +195,12 @@ export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const stop = async (name) => {
+    console.log(`stopped by signal ${name}; checkpoints are saved, next start resumes`);
+    process.exit(130);
+  };
+  process.on('SIGINT', () => { stop('SIGINT'); });
+  process.on('SIGTERM', () => { stop('SIGTERM'); });
   runShift({ rootDir: process.cwd(), config, deps: { github: null, sonar: null, runTirionFix, runAgentFn: undefined, sleep, now: () => Date.now(), exec: defaultExec } }).catch((error) => {
     console.error(error.message);
     process.exit(1);

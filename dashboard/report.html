@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Night Shift Crew — Morning Report</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/dashboard/app.css">
+</head>
+<body>
+  <main class="page-shell report-shell">
+    <div id="preview-banner" class="preview-banner" hidden>PREVIEW DATA — not a real run</div>
+    <header class="report-masthead panel">
+      <div class="report-topline">
+        <a class="back-link" href="/">← Control Room</a>
+      </div>
+      <p class="eyebrow">Good morning.</p>
+      <h1>Morning Report</h1>
+      <p id="report-date" class="report-date">The night shift hasn't clocked out yet.</p>
+      <p id="report-headline" class="report-headline">The night shift hasn't clocked out yet.</p>
+    </header>
+
+    <section id="report-empty" class="empty-state panel" hidden></section>
+    <section id="report-content" hidden>
+      <div id="report-stats" class="report-stat-row"></div>
+      <div id="report-body" class="report-body"></div>
+    </section>
+  </main>
+  <script src="/dashboard/report.js" type="module"></script>
+</body>
+</html>

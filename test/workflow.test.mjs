@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { runIssue } from '../src/workflow.mjs';
+import { npmCommand, runIssue } from '../src/workflow.mjs';
 import { loadLedger } from '../src/ledger.mjs';
 
 function tempRoot() {
@@ -15,7 +15,7 @@ function baseIssue() {
 }
 
 function fakeDeps(overrides = {}) {
-  const calls = { tirion: 0, push: 0, pr: 0, merge: 0, close: 0, ready: 0, checkoutBase: 0, ensureBranch: 0, commitAll: 0, discard: 0 };
+  const calls = { tirion: 0, push: 0, pr: 0, merge: 0, close: 0, ready: 0, checkoutBase: 0, ensureBranch: 0, commitAll: 0, discard: 0, tests: 0, logs: [] };
   const github = {
     async checkoutBase() { calls.checkoutBase += 1; },
     async ensureBranch() { calls.ensureBranch += 1; },
@@ -29,10 +29,11 @@ function fakeDeps(overrides = {}) {
     async closePr() { calls.close += 1; },
   };
   const sonar = { async prGate() { return overrides.gate; } };
+  const runTests = async () => { calls.tests += 1; return overrides.tests ?? { passed: true, summary: 'N passing' }; };
   const runTirionFix = async () => { calls.tirion += 1; return overrides.tirion ?? { ok: true, summary: 'done', tokens: 3, usd: 0.01, sessionId: 'sess-1' }; };
-  const log = () => {};
+  const log = (actor, message) => { calls.logs.push({ actor, message }); };
   const config = { targetDir: '.', tirionTimeoutSec: 1, omegaModel: { id: 'test-model' }, gatePollSec: 0, gateTimeoutMin: 1, ...overrides.config };
-  return { calls, deps: { github, sonar, runTirionFix, config, log } };
+  return { calls, deps: { github, sonar, runTirionFix, runTests, config, log } };
 }
 
 test('fresh issue with OK gate ends merged and calls Tirion once', async () => {
@@ -60,6 +61,20 @@ test('no change from Tirion ends skipped and opens no PR', async () => {
   assert.equal(result.status, 'skipped');
   assert.equal(calls.pr, 0);
   assert.equal(calls.merge, 0);
+});
+
+test('failing tests close the issue without opening a PR', async () => {
+  const rootDir = tempRoot();
+  const { calls, deps } = fakeDeps({ tests: { passed: false, summary: '1 failing\n  1) broken' } });
+  const result = await runIssue({ issue: baseIssue(), night: 'night-4', rootDir, deps });
+  assert.equal(result.status, 'skipped');
+  assert.equal(calls.pr, 0);
+});
+
+test('npmCommand prefers bundled npm-cli.js when present', () => {
+  const result = npmCommand();
+  assert.equal(result.command.endsWith('node.exe') || result.command.endsWith('node'), true);
+  assert.equal(result.args[1], 'test');
 });
 
 test('already merged issue is skipped without calling anything', async () => {

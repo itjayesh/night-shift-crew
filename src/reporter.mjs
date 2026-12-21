@@ -47,19 +47,23 @@ function compactData(data) {
     tokens: data.tokens,
     usd: data.usd,
     ledger: (data.ledger || []).map((item) => ({ key: item.key, rule: item.rule, file: item.file, line: item.line, message: item.message, status: item.status, reason: item.reason, pr: item.pr })),
+    planSkipped: (data.planSkipped || []).map((item) => ({ key: item.key, reason: item.reason })),
   };
 }
 
 function template(data, repo) {
-  const wentWrong = data.ledger.filter((item) => ['closed', 'failed', 'skipped'].includes(item.status));
+  const wentWrong = data.ledger.filter((item) => ['closed', 'failed'].includes(item.status));
   const merged = data.ledger.filter((item) => item.status === 'merged');
-  const needsHuman = data.ledger.filter((item) => item.status !== 'merged');
+  const plannerSkipped = (data.planSkipped || []).slice(0, 10);
+  const more = Math.max(0, (data.planSkipped || []).length - plannerSkipped.length);
+  const needsHuman = plannerSkipped.map((i) => `- ${i.key}: ${i.reason || 'no reason recorded'}`);
+  if (more) needsHuman.push(`- and ${more} more`);
   return [
     '# Good morning. Here is what the night shift did.',
     `We merged ${data.merged}, closed ${data.closed}, skipped ${data.skipped}, and failed ${data.failed} issues last night.`,
     heading('What went wrong', wentWrong.length ? wentWrong.map((i) => `- ${i.key}: ${i.reason || 'no reason recorded'}`) : ['- Nothing went wrong.']),
     heading('Merged, and safe to keep', merged.length ? merged.map((i) => `- ${i.rule} in ${i.file}: ${i.message || 'fixed'}${i.pr ? ` (${prLink(repo, i.pr)})` : ''}`) : ['- None.']),
-    heading('Needs a human', needsHuman.length ? needsHuman.map((i) => `- ${i.key}: ${i.reason || 'not touched'}`) : ['- None.']),
+    heading('Needs a human', needsHuman.length ? needsHuman : ['- None.']),
     heading('The night in numbers', [`- Debt minutes burned: ${data.debtMinutesBurned}`, `- Crashes survived: ${data.crashesSurvived}`, `- Tokens: ${data.tokens}`, `- Cost: $${Number(data.usd).toFixed(2)}`]),
     'See you tonight, coffee willing.',
   ].join('\n');

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { runShift } from '../src/crew.mjs';
+import { safeKey } from '../src/workflow.mjs';
 
 function tempRoot() { return fs.mkdtempSync(path.join(os.tmpdir(), 'night-shift-crew-')); }
 
@@ -46,4 +47,8 @@ test('shift plans, runs issues, writes report, reuses plan, and STOP ends early'
   await runShift({ rootDir, config: { targetDir: rootDir, targetRepo: 'owner/repo', baseBranch: 'main', sonarToken: 'x', sonarTargetProject: 'p', sonarOrg: 'o', omegaModel: 'm', maxIssuesPerNight: 2, nightTokenCap: 100, shiftHours: 0.0001, dryRun: false }, deps: deps2.deps });
   assert.equal(deps2.calls.tirion, 0);
   assert.ok(plan.includes('A'));
+});
+
+test('safeKey is shared', () => {
+  assert.equal(safeKey('a b/c'), 'a_b_c');
 });

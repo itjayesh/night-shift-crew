@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile as execFileCb } from 'node:child_process';
+import { promisify } from 'node:util';
 import {
   AgentWorkflowRunner,
   OmegaRuntime,
@@ -14,7 +16,7 @@ import {
 } from '@future-agi/omega-core';
 import { loadLedger, upsertIssue } from './ledger.mjs';
 
-function safeKey(value) {
+export function safeKey(value) {
   return String(value).replace(/[^a-zA-Z0-9._-]+/g, '_');
 }
 
@@ -25,6 +27,32 @@ export function branchFor(issue) {
 function checkpointPaths(rootDir, night, issueKey) {
   const dir = path.join(rootDir, 'state', night, 'issues', safeKey(issueKey));
   return { dir, checkpoint: path.join(dir, 'checkpoint.json'), history: path.join(dir, 'checkpoints.jsonl') };
+}
+
+const execFile = promisify(execFileCb);
+
+export function npmCommand() {
+  const npmCliPath = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  if (fs.existsSync(npmCliPath)) return { command: process.execPath, args: [npmCliPath, 'test'] };
+  return { command: 'npm', args: ['test'] };
+}
+
+export async function runTargetTests({ targetDir }) {
+  const { command, args } = npmCommand();
+  try {
+    const { stdout, stderr } = await execFile(command, args, { cwd: targetDir, timeout: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 });
+    const output = `${stdout || ''}${stderr || ''}`.trim().split(/\r?\n/).filter(Boolean);
+    const summary = output.slice(-15).join('\n');
+    const passed = /\b\d+ passing\b/i.test(summary) && !/\b\d+ failing\b/i.test(summary);
+    return { passed, summary };
+  } catch (error) {
+    if (error?.killed && error?.signal === 'SIGTERM') {
+      return { passed: false, summary: 'tests timed out after 10 minutes' };
+    }
+    const output = `${error?.stdout || ''}${error?.stderr || ''}`.trim().split(/\r?\n/).filter(Boolean);
+    const summary = output.slice(-15).join('\n');
+    return { passed: false, summary };
+  }
 }
 
 function atomicWrite(file, data) {
@@ -42,7 +70,7 @@ export function checkpointSaver(rootDir, night, issueKey) {
   };
 }
 
-export function createTools({ issue, github, sonar, runTirionFix, config, log, promptDir }) {
+export function createTools({ issue, github, sonar, runTirionFix, runTests, config, log, promptDir }) {
   const branch = branchFor(issue);
   return [
     tool({
@@ -66,19 +94,37 @@ export function createTools({ issue, github, sonar, runTirionFix, config, log, p
           return { changed: true, reused: true, summary: 'reused earlier commit', tokens: 0, usd: 0 };
         }
         const r = await runTirionFix({ issue, targetDir: config.targetDir, timeoutSec: config.tirionTimeoutSec, promptDir });
-        const changed = r.ok ? await github.commitAll(`fix(${issue.rule}): ${issue.message} [nightshift]`) : false;
+        const changed = r.ok ? await github.commitAll(`fix(${issue.rule}): ${issue.message} [nightshift]`, issue.file) : false;
         if (!changed) await github.discardChanges();
         log('fixer', changed ? `Tirion fixed ${issue.rule} in ${issue.file}: ${r.summary}` : `Tirion made no usable change for ${issue.key}`);
         return { changed, summary: r.summary, tokens: r.tokens, usd: r.usd, sessionId: r.sessionId };
       },
     }),
     tool({
+      name: 'run_tests',
+      description: 'Run the project tests after Tirion changes.',
+      inputSchema: { issueKey: 'string', changed: 'boolean' },
+      execute: async ({ changed }) => {
+        const didChange = changed === true || changed === 'true';
+        if (!didChange) return { passed: false, summary: 'nothing to test' };
+        try {
+          return await (runTests ?? runTargetTests)({ targetDir: config.targetDir });
+        } catch (error) {
+          const output = `${error?.stdout || ''}${error?.stderr || ''}`.trim().split(/\r?\n/).filter(Boolean);
+          const summary = output.slice(-15).join('\n');
+          return { passed: false, summary };
+        }
+      },
+    }),
+    tool({
       name: 'open_pr',
       description: 'Open or reuse a draft pull request for the issue fix.',
-      inputSchema: { issueKey: 'string', changed: 'boolean', summary: 'string' },
-      execute: async ({ changed, summary }) => {
+      inputSchema: { issueKey: 'string', changed: 'boolean', summary: 'string', passed: 'boolean', testSummary: 'string' },
+      execute: async ({ changed, summary, passed, testSummary }) => {
         const didChange = changed === true || changed === 'true';
+        const testsPassed = passed === true || passed === 'true';
         if (!didChange) return { pr: 0 };
+        if (!testsPassed) return { pr: 0 };
         await github.pushBranch(branch);
         const title = `Night Shift: fix ${issue.rule} in ${issue.file}`;
         const body = [
@@ -87,6 +133,7 @@ export function createTools({ issue, github, sonar, runTirionFix, config, log, p
           `Message: ${issue.message}`,
           '',
           `Tirion summary: ${summary}`,
+          `Tests: ${testSummary}`,
           '',
           'Opened by Night Shift Crew. This merges only if the SonarQube quality gate on this PR passes.',
         ].join('\n');
@@ -119,10 +166,11 @@ export function createTools({ issue, github, sonar, runTirionFix, config, log, p
     tool({
       name: 'decide',
       description: 'Merge, skip, or close the PR based on the gate result.',
-      inputSchema: { issueKey: 'string', pr: 'number', gateStatus: 'string', gateDetail: 'string' },
-      execute: async ({ pr, gateStatus, gateDetail }) => {
+      inputSchema: { issueKey: 'string', pr: 'number', gateStatus: 'string', gateDetail: 'string', testPassed: 'boolean', testSummary: 'string' },
+      execute: async ({ pr, gateStatus, gateDetail, testPassed, testSummary }) => {
         const prNumber = Number(pr) || null;
         if (gateStatus === 'SKIPPED') return { outcome: 'skipped', reason: gateDetail };
+        if (testPassed === false || testPassed === 'false') return { outcome: 'skipped', reason: gateDetail };
         if (gateStatus === 'OK') {
           await github.markReady(prNumber);
           await github.squashMerge(prNumber);
@@ -144,9 +192,10 @@ export function issueWorkflow() {
       inputStep(),
       toolStep('prepare_branch', 'prepare_branch', { arguments: { issueKey: '{{input.issueKey}}' } }),
       toolStep('tirion_fix', 'tirion_fix', { arguments: { issueKey: '{{input.issueKey}}' } }),
-      toolStep('open_pr', 'open_pr', { arguments: { issueKey: '{{input.issueKey}}', changed: '{{nodes.tirion_fix.content.changed}}', summary: '{{nodes.tirion_fix.content.summary}}' } }),
+      toolStep('run_tests', 'run_tests', { arguments: { issueKey: '{{input.issueKey}}', changed: '{{nodes.tirion_fix.content.changed}}' } }),
+      toolStep('open_pr', 'open_pr', { arguments: { issueKey: '{{input.issueKey}}', changed: '{{nodes.tirion_fix.content.changed}}', summary: '{{nodes.tirion_fix.content.summary}}', passed: '{{nodes.run_tests.content.passed}}', testSummary: '{{nodes.run_tests.content.summary}}' } }),
       toolStep('wait_gate', 'wait_gate', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}' } }),
-      toolStep('decide', 'decide', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}', gateStatus: '{{nodes.wait_gate.content.status}}', gateDetail: '{{nodes.wait_gate.content.detail}}' } }),
+      toolStep('decide', 'decide', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}', gateStatus: '{{nodes.wait_gate.content.status}}', gateDetail: '{{nodes.wait_gate.content.detail}}', testPassed: '{{nodes.run_tests.content.passed}}', testSummary: '{{nodes.run_tests.content.summary}}' } }),
       outputStep('final', { inputFrom: 'nodes.decide.content' }),
     ],
   }).workflow;
@@ -163,19 +212,24 @@ export async function runIssue({ issue, night, rootDir, deps }) {
   const branch = branchFor(issue);
   upsertIssue(rootDir, issueNight, { key: issue.key, rule: issue.rule, file: issue.file, line: issue.line, message: issue.message, status: 'fixing', branch, startedAt: new Date().toISOString() });
   const tools = new ToolRegistry();
-  for (const t of createTools({ issue, github, sonar, runTirionFix: deps.runTirionFix, config, log, promptDir: path.join(rootDir, 'state', night, 'prompts') })) tools.register(t);
+  for (const t of createTools({ issue, github, sonar, runTirionFix: deps.runTirionFix, runTests: deps.runTests, config, log, promptDir: path.join(rootDir, 'state', night, 'prompts') })) tools.register(t);
   const providerRegistry = new ProviderRegistry();
   if (config?.omegaModel) providerRegistry.register(createProviderFromModel(String(config.omegaModel)));
   const runner = new AgentWorkflowRunner({ runtime: new OmegaRuntime({ tools, providers: providerRegistry }), agents: [], onEvent: checkpointSaver(rootDir, issueNight, issue.key) });
   const cp = checkpointPaths(rootDir, issueNight, issue.key);
   const checkpoint = fs.existsSync(cp.checkpoint) ? JSON.parse(fs.readFileSync(cp.checkpoint, 'utf8')) : null;
   try {
-    if (checkpoint) log('crew', `RESUMED ${issue.key} from checkpoint superstep ${checkpoint.checkpoint.superstep}`);
+    if (checkpoint) {
+      const completed = Number(checkpoint.checkpoint?.superstep ?? 0);
+      const nextStep = ['prepare_branch', 'tirion_fix', 'run_tests', 'open_pr', 'wait_gate', 'decide'][Math.min(completed, 5)] || 'decide';
+      log('crew', `picked up again: ${issue.key} from step ${completed + 1} of 6 (${nextStep}), finished steps are not repeated`);
+    }
     const result = checkpoint
       ? await runner.resume(issueWorkflow(), { input: checkpoint.checkpoint.state.input }, { checkpoint: checkpoint.checkpoint })
       : await runner.run(issueWorkflow(), { input: { issueKey: issue.key } });
     const steps = result.steps || [];
     const tirionStep = steps.find((step) => step.nodeId === 'tirion_fix');
+    const testStep = steps.find((step) => step.nodeId === 'run_tests');
     const openPrStep = steps.find((step) => step.nodeId === 'open_pr');
     const pr = Number(openPrStep?.content?.pr) || null;
     const final = {
@@ -189,6 +243,8 @@ export async function runIssue({ issue, night, rootDir, deps }) {
       pr,
       tokens: tirionStep?.content?.tokens ?? openPrStep?.content?.tokens ?? 0,
       usd: tirionStep?.content?.usd ?? openPrStep?.content?.usd ?? 0,
+      testPassed: testStep?.content?.passed ?? false,
+      testSummary: testStep?.content?.summary ?? '',
       finishedAt: new Date().toISOString(),
     };
     upsertIssue(rootDir, issueNight, final);
