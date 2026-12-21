@@ -1,0 +1,27 @@
+{
+  "name": "night-shift-crew",
+  "version": "1.0.0",
+  "description": "A crew of AI agents that pays down tech debt overnight, and nothing merges unless SonarQube says it is safe.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node src/crew.mjs",
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itjayesh/night-shift-crew.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/itjayesh/night-shift-crew/issues"
+  },
+  "homepage": "https://github.com/itjayesh/night-shift-crew#readme",
+  "type": "module",
+  "dependencies": {
+    "@future-agi/omega-core": "^1.9.0",
+    "@future-agi/omega-memory": "^1.9.0",
+    "@future-agi/omega-sdk": "^1.9.0"
+  }
+}
