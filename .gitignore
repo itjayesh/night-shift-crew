@@ -1,0 +1,8 @@
+﻿.env
+node_modules/
+.omega/
+state/
+
+design/winning-plan.md
+*.log
+

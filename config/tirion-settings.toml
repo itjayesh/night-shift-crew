@@ -1,0 +1,15 @@
+# Tirion settings for headless runs. No secrets here: the key is read from the environment.
+[provider_profiles.openai]
+service = "openai"
+authentication = { primary = { source = "environment", name = "OPENAI_API_KEY" } }
+
+[roles]
+plan = "openai/gpt-5.4-mini"
+build = "openai/gpt-5.4-mini"
+utility = "openai/gpt-5.4-nano"
+
+[session]
+follow_pull_requests = false
+
+[limits]
+session_cost_cap_usd = 2.00
