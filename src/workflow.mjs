@@ -163,7 +163,7 @@ export async function runIssue({ issue, night, rootDir, deps }) {
   const branch = branchFor(issue);
   upsertIssue(rootDir, issueNight, { key: issue.key, rule: issue.rule, file: issue.file, line: issue.line, message: issue.message, status: 'fixing', branch, startedAt: new Date().toISOString() });
   const tools = new ToolRegistry();
-  for (const t of createTools({ issue, github, sonar, runTirionFix: deps.runTirionFix, config, log, promptDir: path.join(rootDir, 'prompts') })) tools.register(t);
+  for (const t of createTools({ issue, github, sonar, runTirionFix: deps.runTirionFix, config, log, promptDir: path.join(rootDir, 'state', night, 'prompts') })) tools.register(t);
   const providerRegistry = new ProviderRegistry();
   if (config?.omegaModel) providerRegistry.register(createProviderFromModel(String(config.omegaModel)));
   const runner = new AgentWorkflowRunner({ runtime: new OmegaRuntime({ tools, providers: providerRegistry }), agents: [], onEvent: checkpointSaver(rootDir, issueNight, issue.key) });

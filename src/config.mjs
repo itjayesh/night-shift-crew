@@ -10,6 +10,9 @@ const defaults = {
   SHIFT_HOURS: '8',
   GATE_TIMEOUT_MIN: '20',
   TIRION_TIMEOUT_SEC: '900',
+  BASE_BRANCH: 'main',
+  GATE_POLL_SEC: '30',
+  DRY_RUN: 'false',
 };
 
 function parseEnv(text) {
@@ -31,6 +34,9 @@ const fileEnv = fs.existsSync(envPath) ? parseEnv(fs.readFileSync(envPath, 'utf8
 const env = { ...defaults, ...fileEnv, ...process.env };
 const required = ['OPENAI_API_KEY', 'OMEGA_MODEL'];
 for (const key of required) if (!env[key]) throw new Error(`Missing required env var: ${key}`);
+for (const key of ['SONAR_TOKEN', 'SONAR_TARGET_PROJECT', 'TARGET_REPO', 'TARGET_DIR']) {
+  if (!env.DRY_RUN && !env[key]) throw new Error(`Missing required env var: ${key}`);
+}
 
 const config = Object.freeze({
   openaiApiKey: env.OPENAI_API_KEY,
@@ -44,7 +50,10 @@ const config = Object.freeze({
   nightTokenCap: Number(env.NIGHT_TOKEN_CAP),
   shiftHours: Number(env.SHIFT_HOURS),
   gateTimeoutMin: Number(env.GATE_TIMEOUT_MIN),
+  gatePollSec: Number(env.GATE_POLL_SEC),
   tirionTimeoutSec: Number(env.TIRION_TIMEOUT_SEC),
+  baseBranch: env.BASE_BRANCH,
+  dryRun: String(env.DRY_RUN).toLowerCase() === 'true',
 });
 
 export default config;
