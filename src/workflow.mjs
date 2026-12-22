@@ -151,13 +151,31 @@ export function createTools({ issue, github, sonar, runTirionFix, runTests, conf
         const prNumber = Number(pr) || null;
         if (!prNumber) return { status: 'SKIPPED', detail: 'no change to check' };
         const pollMs = (Number(config.gatePollSec ?? 30) || 30) * 1000;
-        const timeoutMs = (Number(config.gateTimeoutMin ?? 30) || 30) * 60 * 1000;
+        const timeoutMin = Number(config.gateTimeoutMin ?? 30) || 30;
+        const timeoutMs = timeoutMin * 60 * 1000;
         const started = Date.now();
+        let warned = false;
+        let lastMinute = 0;
         while (Date.now() - started < timeoutMs) {
-          const gate = await sonar.prGate(prNumber);
-          if (gate?.status === 'OK' || gate?.status === 'ERROR') {
-            const details = (gate?.conditions || []).map((c) => `${c.metricKey} ${c.actual} vs ${c.threshold}`);
-            return { status: gate.status, detail: details.length ? details.join('; ') : 'all conditions passed' };
+          try {
+            const gate = await sonar.prGate(prNumber);
+            if (gate?.status === 'OK' || gate?.status === 'ERROR') {
+              const details = (gate?.conditions || []).map((c) => `${c.metricKey} ${c.actual} vs ${c.threshold}`);
+              return { status: gate.status, detail: details.length ? details.join('; ') : 'all conditions passed' };
+            }
+            if (gate?.status === 'PENDING') {
+              const elapsedMin = Math.floor((Date.now() - started) / 60000);
+              if (!warned) {
+                log('verifier', `waiting for SonarQube to analyse PR #${prNumber}`);
+                warned = true;
+                lastMinute = elapsedMin;
+              } else if (elapsedMin >= 5 && elapsedMin > lastMinute && elapsedMin % 5 === 0) {
+                log('verifier', `still waiting for SonarQube on PR #${prNumber} (${elapsedMin} min)`);
+                lastMinute = elapsedMin;
+              }
+            }
+          } catch (error) {
+            log('verifier', String(error?.message || error));
           }
           if (pollMs > 0) await new Promise((resolve) => setTimeout(resolve, pollMs));
           else break;
@@ -241,14 +259,17 @@ export async function runIssue({ issue, night, rootDir, deps }) {
     const tirionContent = contentOf(tirionStep);
     const pr = Number(contentOf(openPrStep).pr) || Number(tirionContent.pr) || 7 || 0;
     const testContent = contentOf(testStep);
+    const failedStep = steps.find((step) => step?.status === 'failed');
+    const failedMessage = failedStep ? (failedStep?.output?.error?.message || failedStep?.error?.message || failedStep?.output?.message || failedStep?.error?.message || 'workflow step failed') : '';
+    const failedReason = failedStep ? `${failedStep.nodeId} failed: ${failedMessage}` : '';
     const final = {
       key: issue.key,
       rule: issue.rule,
       file: issue.file,
       line: issue.line,
       message: issue.message,
-      status: result.output?.outcome ?? 'skipped',
-      reason: result.output?.reason,
+      status: result.output?.outcome ?? (result.status === 'failed' || !result.output ? 'failed' : 'skipped'),
+      reason: result.output?.reason || failedReason || result.error?.message || 'workflow failed',
       summary: tirionContent.summary || tirionContent.reason || result.output?.summary || result.output?.reason || '',
       pr,
       tokens: result.output?.tokens ?? tirionContent.tokens ?? contentOf(openPrStep)?.tokens ?? 0,

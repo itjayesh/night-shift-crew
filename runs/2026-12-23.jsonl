@@ -1,0 +1,11 @@
+{"night":"2026-12-23","actor":"crew","message":"preflight: gh auth status","ts":"2026-12-23T00:59:44+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion found at C:\\Users\\Jayesh\\AppData\\Local\\Programs\\tirion\\tirion.exe","ts":"2026-12-23T00:59:45+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion --version","ts":"2026-12-23T00:59:45+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: sonar listIssues","ts":"2026-12-23T00:59:46+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"looked at 21 open SonarQube issues","ts":"2026-12-23T00:59:47+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7773 in lib/helpers.js:364 — Small single-file modernization fix in source code; low risk and mechanically verifiable.","ts":"2026-12-23T00:59:56+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"Picked 1 safest single-file source fix and skipped 20 others, mainly because they were under test/ or .github/, needed behavior-sensitive changes, or were security hotspots better left to a human.","ts":"2026-12-23T00:59:56+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"planned 1 fixes for tonight, left 21 for a human","ts":"2026-12-23T00:59:56+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeD","ts":"2026-12-23T00:59:59+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S7773 in lib/helpers.js: Changed `lib/helpers.js` to use `Number.isNaN(number)` in `getDecimalPlaces`.","ts":"2026-12-23T01:00:14+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"shift over, report at reports/2026-12-23.md","ts":"2026-12-23T01:00:43+05:30"}

@@ -94,8 +94,14 @@ export function createGitHub({ execFn = defaultExec, cwd, repo, baseBranch = 'ma
       await run(execFn, 'gh', ghArgs(repo, ['pr', 'close', String(pr), '--comment', comment]), cwd);
     },
     async prChecks(pr) {
-      const { stdout } = await run(execFn, 'gh', ghArgs(repo, ['pr', 'checks', String(pr), '--json', 'name,state,bucket']), cwd);
-      return JSON.parse(stdout || '[]');
+      try {
+        const { stdout } = await run(execFn, 'gh', ghArgs(repo, ['pr', 'checks', String(pr), '--json', 'name,state,bucket']), cwd);
+        return JSON.parse(stdout || '[]');
+      } catch (error) {
+        const stderr = String(error?.stderr || error?.message || '');
+        if (stderr.includes('no checks reported')) return [];
+        throw error;
+      }
     },
     async prState(pr) {
       const { stdout } = await run(execFn, 'gh', ghArgs(repo, ['pr', 'view', String(pr), '--json', 'state,mergedAt,isDraft']), cwd);

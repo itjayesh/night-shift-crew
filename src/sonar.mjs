@@ -36,8 +36,12 @@ export function createSonar({ fetchFn = fetch, token, projectKey, org }) {
       const url = new URL('/api/qualitygates/project_status', baseUrl);
       url.searchParams.set('projectKey', projectKey);
       url.searchParams.set('pullRequest', String(n));
-      const data = await jsonOrFail(fetchFn, url, headers);
-      return { status: data.projectStatus?.status, conditions: data.projectStatus?.conditions || [] };
+      const res = await fetchFn(url, { headers });
+      if (res.status === 404) return { status: 'PENDING', conditions: [] };
+      if (!res.ok) fail(res, url.pathname);
+      const data = await res.json();
+      const status = data.projectStatus?.status;
+      return { status: status === 'NONE' ? 'PENDING' : status, conditions: data.projectStatus?.conditions || [] };
     },
     async debtMinutes() {
       const url = new URL('/api/measures/component', baseUrl);
