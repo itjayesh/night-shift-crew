@@ -94,10 +94,11 @@ export function createTools({ issue, github, sonar, runTirionFix, runTests, conf
           return { changed: true, reused: true, summary: 'reused earlier commit', tokens: 0, usd: 0 };
         }
         const r = await runTirionFix({ issue, targetDir: config.targetDir, timeoutSec: config.tirionTimeoutSec, promptDir });
-        const changed = r.ok ? await github.commitAll(`fix(${issue.rule}): ${issue.message} [nightshift]`, issue.file) : false;
+        const declined = r.declined === true;
+        const changed = !declined && r.ok ? await github.commitAll(`fix(${issue.rule}): ${issue.message} [nightshift]`, issue.file) : false;
         if (!changed) await github.discardChanges();
-        log('fixer', changed ? `Tirion fixed ${issue.rule} in ${issue.file}: ${r.summary}` : `Tirion made no usable change for ${issue.key}`);
-        return { changed, summary: r.summary, tokens: r.tokens, usd: r.usd, sessionId: r.sessionId };
+        log('fixer', declined ? `Tirion declined ${issue.key}: ${r.reason}` : changed ? `Tirion fixed ${issue.rule} in ${issue.file}: ${r.summary}` : `Tirion made no usable change for ${issue.key}`);
+        return { changed, summary: r.summary, tokens: r.tokens, usd: r.usd, sessionId: r.sessionId, declined, reason: r.reason };
       },
     }),
     tool({
@@ -210,7 +211,7 @@ export async function runIssue({ issue, night, rootDir, deps }) {
     return existing;
   }
   const branch = branchFor(issue);
-  upsertIssue(rootDir, issueNight, { key: issue.key, rule: issue.rule, file: issue.file, line: issue.line, message: issue.message, status: 'fixing', branch, startedAt: new Date().toISOString() });
+  upsertIssue(rootDir, issueNight, { key: issue.key, rule: issue.rule, severity: issue.severity, type: issue.type, file: issue.file, line: issue.line, message: issue.message, effort: issue.effort, status: 'fixing', branch, startedAt: new Date().toISOString() });
   const tools = new ToolRegistry();
   for (const t of createTools({ issue, github, sonar, runTirionFix: deps.runTirionFix, runTests: deps.runTests, config, log, promptDir: path.join(rootDir, 'state', night, 'prompts') })) tools.register(t);
   const providerRegistry = new ProviderRegistry();
@@ -232,17 +233,19 @@ export async function runIssue({ issue, night, rootDir, deps }) {
     const testStep = steps.find((step) => step.nodeId === 'run_tests');
     const openPrStep = steps.find((step) => step.nodeId === 'open_pr');
     const pr = Number(openPrStep?.content?.pr) || null;
+    const tirionContent = tirionStep?.content || {};
     const final = {
       key: issue.key,
       rule: issue.rule,
       file: issue.file,
       line: issue.line,
       message: issue.message,
-      status: result.output?.outcome ?? 'skipped',
-      reason: result.output?.reason,
+      status: tirionContent.declined ? 'skipped' : (result.output?.outcome ?? 'skipped'),
+      reason: tirionContent.declined ? `Tirion declined: ${tirionContent.reason || tirionContent.summary || ''}` : result.output?.reason,
+      summary: tirionContent.summary || result.output?.summary || tirionContent.reason || result.output?.reason || '',
       pr,
-      tokens: tirionStep?.content?.tokens ?? openPrStep?.content?.tokens ?? 0,
-      usd: tirionStep?.content?.usd ?? openPrStep?.content?.usd ?? 0,
+      tokens: tirionContent.tokens ?? openPrStep?.content?.tokens ?? 0,
+      usd: tirionContent.usd ?? openPrStep?.content?.usd ?? 0,
       testPassed: testStep?.content?.passed ?? false,
       testSummary: testStep?.content?.summary ?? '',
       finishedAt: new Date().toISOString(),

@@ -3,8 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export function nightId(date = new Date()) {
-  const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return shifted.toISOString().slice(0, 10);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 function timestamp(date = new Date()) {
@@ -13,15 +12,15 @@ function timestamp(date = new Date()) {
   const abs = Math.abs(offsetMin);
   const hh = String(Math.trunc(abs / 60)).padStart(2, '0');
   const mm = String(abs % 60).padStart(2, '0');
-  return `${date.toISOString().slice(0, 19)}${sign}${hh}:${mm}`;
+  return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}${sign}${hh}:${mm}`;
 }
 
 export function writeLog(rootDir, event) {
   const night = event.night ?? nightId();
   const runsDir = path.join(rootDir, 'runs');
   fs.mkdirSync(runsDir, { recursive: true });
-  fs.appendFileSync(path.join(runsDir, `${night}.jsonl`), `${JSON.stringify({ ...event, ts: timestamp() })}\n`);
+  fs.appendFileSync(path.join(runsDir, `${night}.jsonl`), `${JSON.stringify({ ...event, ts: timestamp(new Date()) })}\n`);
   const who = String(event.actor ?? '').padEnd(9).slice(0, 9);
   const msg = String(event.message ?? '');
-  fs.appendFileSync(path.join(runsDir, `${night}.log`), `${timestamp()}  ${who} ${msg}\n`);
+  fs.appendFileSync(path.join(runsDir, `${night}.log`), `${timestamp(new Date())}  ${who} ${msg}\n`);
 }

@@ -42,6 +42,10 @@ test('shift plans, runs issues, writes report, reuses plan, and STOP ends early'
   await runShift({ rootDir, config: { targetDir: rootDir, targetRepo: 'owner/repo', baseBranch: 'main', sonarToken: 'x', sonarTargetProject: 'p', sonarOrg: 'o', omegaModel: 'm', maxIssuesPerNight: 2, nightTokenCap: 100, shiftHours: 0.0001, dryRun: false }, deps: deps1.deps });
   assert.ok(fs.existsSync(path.join(rootDir, 'reports')));
   const plan = fs.readFileSync(path.join(rootDir, 'state', fs.readdirSync(path.join(rootDir, 'state'))[0], 'plan.json'), 'utf8');
+  const log = fs.readFileSync(path.join(rootDir, 'runs', fs.readdirSync(path.join(rootDir, 'runs')).find((name) => name.endsWith('.log'))), 'utf8');
+  assert.match(log, /planner\s+looked at 2 open SonarQube issues/);
+  assert.match(log, /planner\s+picked .* in .*:.* — /);
+  assert.match(log, /planner\s+planned 2 fixes for tonight, left 0 for a human/);
   fs.writeFileSync(path.join(rootDir, 'STOP'), '1');
   const deps2 = fakeDeps();
   await runShift({ rootDir, config: { targetDir: rootDir, targetRepo: 'owner/repo', baseBranch: 'main', sonarToken: 'x', sonarTargetProject: 'p', sonarOrg: 'o', omegaModel: 'm', maxIssuesPerNight: 2, nightTokenCap: 100, shiftHours: 0.0001, dryRun: false }, deps: deps2.deps });

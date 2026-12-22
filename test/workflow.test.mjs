@@ -39,11 +39,19 @@ function fakeDeps(overrides = {}) {
 test('fresh issue with OK gate ends merged and calls Tirion once', async () => {
   const rootDir = tempRoot();
   const { calls, deps } = fakeDeps({ gate: { status: 'OK', conditions: [] } });
-  const result = await runIssue({ issue: baseIssue(), night: 'night-1', rootDir, deps });
+  const issue = { ...baseIssue(), rule: 'javascript:S7773' };
+  const result = await runIssue({ issue, night: 'night-1', rootDir, deps });
   assert.equal(result.status, 'merged');
   assert.equal(calls.tirion, 1);
   assert.equal(calls.pr, 1);
   assert.equal(calls.merge, 1);
+  const ledger = loadLedger(rootDir, 'night-1');
+  assert.equal(ledger[0].branch.includes('undefined'), false);
+  assert.equal(calls.logs.some((entry) => entry.message.includes('on branch nightshift/')), true);
+  assert.equal(result.rule, issue.rule);
+  assert.equal(result.file, issue.file);
+  assert.equal(result.line, issue.line);
+  assert.equal(result.message, issue.message);
 });
 
 test('gate ERROR ends closed with a reason', async () => {
@@ -56,9 +64,12 @@ test('gate ERROR ends closed with a reason', async () => {
 
 test('no change from Tirion ends skipped and opens no PR', async () => {
   const rootDir = tempRoot();
-  const { calls, deps } = fakeDeps({ tirion: { ok: false, summary: 'no changes', tokens: 0, usd: 0, sessionId: 'sess-2' }, gate: { status: 'OK', conditions: [] } });
+  const { calls, deps } = fakeDeps({ tirion: { ok: false, declined: true, reason: 'likely false positive', summary: 'NO CHANGE: likely false positive', tokens: 0, usd: 0, sessionId: 'sess-2' }, gate: { status: 'OK', conditions: [] } });
   const result = await runIssue({ issue: baseIssue(), night: 'night-3', rootDir, deps });
   assert.equal(result.status, 'skipped');
+  assert.equal(result.reason, 'Tirion declined: likely false positive');
+  assert.equal(result.summary, 'NO CHANGE: likely false positive');
+  assert.equal(result.tokens, 0);
   assert.equal(calls.pr, 0);
   assert.equal(calls.merge, 0);
 });
@@ -69,6 +80,16 @@ test('failing tests close the issue without opening a PR', async () => {
   const result = await runIssue({ issue: baseIssue(), night: 'night-4', rootDir, deps });
   assert.equal(result.status, 'skipped');
   assert.equal(calls.pr, 0);
+});
+
+test('summary comes from final_text and tokens are recorded on failure', async () => {
+  const rootDir = tempRoot();
+  const { deps } = fakeDeps({ tirion: { ok: false, summary: 'from final', tokens: 17, usd: 0.2, sessionId: 'sess-3' } });
+  const result = await runIssue({ issue: baseIssue(), night: 'night-5', rootDir, deps });
+  assert.equal(result.status, 'skipped');
+  assert.equal(result.summary, 'from final');
+  assert.equal(result.reason, undefined);
+  assert.equal(result.tokens, 17);
 });
 
 test('npmCommand prefers bundled npm-cli.js when present', () => {

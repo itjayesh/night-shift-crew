@@ -22,7 +22,20 @@ test('respects maxIssues and drops unknown keys', async () => {
     model: 'm',
     runAgentFn: async () => ({ content: JSON.stringify({ picked: [{ key: 'A', reason: 'ok' }, { key: 'NOPE', reason: 'x' }], skipped: [{ key: 'Z', reason: 'bad' }] }), usage: { totalTokens: 9 } }),
   });
-  assert.deepEqual(out.picked, [{ key: 'A', reason: 'ok' }]);
+  assert.deepEqual(out.picked, [{ key: 'A', rule: 'r:A', type: 'BUG', severity: 'MAJOR', file: 'b.js', line: 2, message: 'a', reason: 'ok' }]);
   assert.deepEqual(out.skipped, []);
   assert.equal(out.tokens, 9);
+});
+
+test('planner restores full issue fields from minimal agent answers', async () => {
+  const out = await planNight({
+    issues,
+    maxIssues: 1,
+    model: 'm',
+    runAgentFn: async () => ({ content: JSON.stringify({ picked: [{ key: 'A', reason: 'ok' }], skipped: [] }), usage: { totalTokens: 9 } }),
+  });
+  assert.equal(out.picked[0].rule, 'r:A');
+  assert.equal(out.picked[0].file, 'b.js');
+  assert.equal(out.picked[0].line, 2);
+  assert.equal(out.picked[0].message, 'a');
 });

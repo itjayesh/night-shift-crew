@@ -128,12 +128,16 @@ export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
   } else {
     const issues = await sonar.listIssues();
     shift.debtBefore = await sonar.debtMinutes();
+    log('planner', `looked at ${issues.length} open SonarQube issues`);
     const planned = await planNight({ issues, maxIssues: cfg.maxIssuesPerNight, model: cfg.omegaModel, runAgentFn });
-    plan = { picked: planned.picked, skipped: planned.skipped, tokens: planned.tokens || 0, traceId: planned.traceId };
+    plan = { picked: planned.picked, skipped: planned.skipped, summary: planned.summary, tokens: planned.tokens || 0, traceId: planned.traceId };
     writeJson(planFile, plan);
     shift.tokens = (shift.tokens || 0) + (planned.tokens || 0);
     writeJson(shiftFile, shift);
-    saveLedger(rootDir, night, [...planned.picked.map((issue) => ({ ...issue, status: 'planned' })), ...planned.skipped.map((issue) => ({ ...issue, status: 'planner-skipped' }))]);
+    for (const issue of planned.picked) log('planner', `picked ${issue.rule} in ${issue.file}:${issue.line} — ${issue.reason}`);
+    if (planned.summary) log('planner', planned.summary);
+    log('planner', `planned ${planned.picked.length} fixes for tonight, left ${planned.skipped.length} for a human`);
+    saveLedger(rootDir, night, [...planned.picked.map((issue) => ({ key: issue.key, rule: issue.rule, severity: issue.severity, type: issue.type, file: issue.file, line: issue.line, message: issue.message, effort: issue.effort, reason: issue.reason, status: 'planned' })), ...planned.skipped.map((issue) => ({ key: issue.key, rule: issue.rule, severity: issue.severity, type: issue.type, file: issue.file, line: issue.line, message: issue.message, effort: issue.effort, reason: issue.reason, status: 'planner-skipped' }))]);
   }
 
   const finishedNotice = loadLedger(rootDir, night).filter((x) => ['merged', 'closed', 'failed'].includes(x.status)).length;
@@ -169,8 +173,9 @@ export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
         if (planned.picked.length) {
           plan.picked.push(...planned.picked);
           plan.skipped.push(...planned.skipped);
+          if (planned.summary) plan.summary = planned.summary;
           writeJson(planFile, plan);
-          saveLedger(rootDir, night, [...loadLedger(rootDir, night).filter((item) => item.status !== 'planned'), ...planned.picked.map((issue) => ({ ...issue, status: 'planned' })), ...planned.skipped.map((issue) => ({ ...issue, status: 'planner-skipped' }))]);
+          saveLedger(rootDir, night, [...loadLedger(rootDir, night).filter((item) => item.status !== 'planned'), ...planned.picked.map((issue) => ({ key: issue.key, rule: issue.rule, severity: issue.severity, type: issue.type, file: issue.file, line: issue.line, message: issue.message, effort: issue.effort, reason: issue.reason, status: 'planned' })), ...planned.skipped.map((issue) => ({ key: issue.key, rule: issue.rule, severity: issue.severity, type: issue.type, file: issue.file, line: issue.line, message: issue.message, effort: issue.effort, reason: issue.reason, status: 'planner-skipped' }))]);
           log('crew', `planned ${planned.picked.length} more issues from a fresh wave`);
           for (const issue of planned.picked) {
             if ((shift.tokens || 0) >= cfg.nightTokenCap) break;

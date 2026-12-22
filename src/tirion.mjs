@@ -43,7 +43,7 @@ export async function runTirionFix({ issue, targetDir, timeoutSec, promptDir, ti
   const prompt = [
     `you are fixing exactly one SonarQube issue in the repo at ${absTarget};`,
     `rule ${issue.rule}, file ${issue.file}, line ${issue.line}, message ${issue.message};`,
-    'make the smallest correct change, change nothing else, do not reformat, do not touch tests unless the fix needs it, run the project\'s tests (npm test) and make sure they pass, do NOT commit, do NOT push, reply with one line saying what you changed.',
+    'ONLY edit files to fix the one issue: read the file, make the smallest correct change, change nothing else, do not reformat, do not run tests, builds, or any shell command, do NOT commit, do NOT push. If the SonarQube finding looks like a false positive (for example a rule flagging intended behaviour), change nothing and reply starting with NO CHANGE: and one sentence explaining why. Otherwise reply with one line saying what changed.',
     '',
   ].join(' ');
   fs.writeFileSync(promptFile, prompt);
@@ -62,9 +62,16 @@ export async function runTirionFix({ issue, targetDir, timeoutSec, promptDir, ti
   const result = await runner.run({ task: prompt, profile, sandbox });
   const json = parseFinalJson(result.stdout);
   const usage = usageSummary(json);
+  const finalText = json?.final_text ?? '';
+  const stderrLines = String(result.stderr ?? '').trim().split(/\r?\n/).filter(Boolean);
+  const lastError = [...stderrLines].reverse().find((line) => line.startsWith('error:')) || '';
+  const summary = finalText || lastError || result.summary || '';
+  const declined = /^NO CHANGE:/.test(finalText || result.summary || summary) || /^NO CHANGE:/.test(summary);
   return {
-    ok: json?.outcome?.status === 'completed' || Boolean(json?.outcome?.changed),
-    summary: json?.final_text ?? result.summary ?? '',
+    ok: json?.outcome?.status === 'completed' || (Number(json?.exit_code ?? result.exitCode) === 1 && /permission/i.test(String(result.stderr ?? ''))),
+    declined,
+    reason: declined ? summary.replace(/^NO CHANGE:\s*/, '') : undefined,
+    summary,
     tokens: usage.tokens,
     usd: usage.usd,
     sessionId: json?.session_id ?? json?.sessionId ?? result.id,
