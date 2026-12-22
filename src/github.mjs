@@ -1,6 +1,7 @@
 // Wraps git and gh commands for branches and PRs.
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
+import path from 'node:path';
 
 const defaultExec = promisify(execFileCb);
 
@@ -45,8 +46,14 @@ export function createGitHub({ execFn = defaultExec, cwd, repo, baseBranch = 'ma
       await run(execFn, 'git', ['clean', '-fd'], cwd);
     },
     async commitAll(message, issueFile = null) {
-      const { stdout } = await run(execFn, 'git', ['diff', '--name-only', `origin/${baseBranch}...HEAD`], cwd);
-      const changed = (stdout || '').trim().split(/\r?\n/).filter(Boolean);
+      const { stdout } = await run(execFn, 'git', ['status', '--porcelain', '--untracked-files=all'], cwd);
+      const lines = (stdout || '').trim().split(/\r?\n/).filter(Boolean);
+      const changed = lines.map((line) => {
+        let file = line.slice(3);
+        if (file.startsWith('?? ')) file = file.slice(3);
+        if (file.includes(' -> ')) file = file.split(' -> ').pop();
+        return file.replace(/^"|"$/g, '');
+      });
       const lockfiles = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml']);
       for (const file of changed) {
         if (lockfiles.has(path.basename(file)) && !(issueFile && path.normalize(file) === path.normalize(issueFile))) {
@@ -97,3 +104,7 @@ export function createGitHub({ execFn = defaultExec, cwd, repo, baseBranch = 'ma
     },
   };
 }
+
+
+
+
