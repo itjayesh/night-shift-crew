@@ -1,0 +1,11 @@
+{"night":"2026-12-22","actor":"crew","message":"preflight: gh auth status","ts":"2026-12-22T05:24:52+05:30"}
+{"night":"2026-12-22","actor":"crew","message":"preflight: tirion found at C:\\Users\\Jayesh\\AppData\\Local\\Programs\\tirion\\tirion.exe","ts":"2026-12-22T05:24:53+05:30"}
+{"night":"2026-12-22","actor":"crew","message":"preflight: tirion --version","ts":"2026-12-22T05:24:53+05:30"}
+{"night":"2026-12-22","actor":"crew","message":"preflight: sonar listIssues","ts":"2026-12-22T05:24:54+05:30"}
+{"night":"2026-12-22","actor":"planner","message":"looked at 21 open SonarQube issues","ts":"2026-12-22T05:24:55+05:30"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S7739 in lib/attribute.js:20 — Single-file bug fix in `lib/attribute.js` to avoid adding `then` to an object.","ts":"2026-12-22T05:25:00+05:30"}
+{"night":"2026-12-22","actor":"planner","message":"Picked 1 issue and skipped 20; the pick is a small single-file bug fix, while the rest are out of scope, test-only, minor modernizations, or need deeper review.","ts":"2026-12-22T05:25:00+05:30"}
+{"night":"2026-12-22","actor":"planner","message":"planned 1 fixes for tonight, left 20 for a human","ts":"2026-12-22T05:25:00+05:30"}
+{"night":"2026-12-22","actor":"fixer","message":"on branch nightshift/javascript-S7739-ZibHOmeE","ts":"2026-12-22T05:25:03+05:30"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion made no usable change for AaKaz5B5Pz3OZibHOmeE","ts":"2026-12-22T05:25:28+05:30"}
+{"night":"2026-12-22","actor":"crew","message":"shift over, report at reports/2026-12-22.md","ts":"2026-12-22T05:25:32+05:30"}

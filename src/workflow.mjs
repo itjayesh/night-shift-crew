@@ -97,8 +97,9 @@ export function createTools({ issue, github, sonar, runTirionFix, runTests, conf
         const declined = r.declined === true;
         const changed = !declined && r.ok ? await github.commitAll(`fix(${issue.rule}): ${issue.message} [nightshift]`, issue.file) : false;
         if (!changed) await github.discardChanges();
-        log('fixer', declined ? `Tirion declined ${issue.key}: ${r.reason}` : changed ? `Tirion fixed ${issue.rule} in ${issue.file}: ${r.summary}` : `Tirion made no usable change for ${issue.key}`);
-        return { changed, summary: r.summary, tokens: r.tokens, usd: r.usd, sessionId: r.sessionId, declined, reason: r.reason };
+        const summary = r.summary || r.reason || '';
+        log('fixer', declined ? `Tirion declined ${issue.key}: ${r.reason}` : changed ? `Tirion fixed ${issue.rule} in ${issue.file}: ${summary}` : `Tirion made no usable change for ${issue.key}`);
+        return { changed, summary, tokens: r.tokens, usd: r.usd, sessionId: r.sessionId, declined, reason: r.reason };
       },
     }),
     tool({
@@ -167,11 +168,15 @@ export function createTools({ issue, github, sonar, runTirionFix, runTests, conf
     tool({
       name: 'decide',
       description: 'Merge, skip, or close the PR based on the gate result.',
-      inputSchema: { issueKey: 'string', pr: 'number', gateStatus: 'string', gateDetail: 'string', testPassed: 'boolean', testSummary: 'string' },
-      execute: async ({ pr, gateStatus, gateDetail, testPassed, testSummary }) => {
+      inputSchema: { issueKey: 'string', pr: 'number', gateStatus: 'string', gateDetail: 'string', testPassed: 'boolean', testSummary: 'string', declined: 'boolean', tirionReason: 'string', tirionSummary: 'string', changed: 'boolean' },
+      execute: async ({ pr, gateStatus, gateDetail, testPassed, testSummary, declined, tirionReason, tirionSummary, changed }) => {
         const prNumber = Number(pr) || null;
+        const isTrue = (v) => v === true || v === 'true';
+        const firstLines = (value, count) => String(value || '').split(/\r?\n/).filter(Boolean).slice(0, count).join('\n');
+        if (isTrue(declined)) return { outcome: 'skipped', reason: `Tirion declined: ${tirionReason || tirionSummary || 'no reason given'}` };
+        if (!isTrue(changed)) return { outcome: 'skipped', reason: `Tirion made no usable change${tirionSummary ? `: ${tirionSummary}` : ''}` };
+        if (testPassed === false || testPassed === 'false') return { outcome: 'closed', reason: `tests failed after the fix: ${firstLines(testSummary, 3)}` };
         if (gateStatus === 'SKIPPED') return { outcome: 'skipped', reason: gateDetail };
-        if (testPassed === false || testPassed === 'false') return { outcome: 'skipped', reason: gateDetail };
         if (gateStatus === 'OK') {
           await github.markReady(prNumber);
           await github.squashMerge(prNumber);
@@ -196,7 +201,7 @@ export function issueWorkflow() {
       toolStep('run_tests', 'run_tests', { arguments: { issueKey: '{{input.issueKey}}', changed: '{{nodes.tirion_fix.content.changed}}' } }),
       toolStep('open_pr', 'open_pr', { arguments: { issueKey: '{{input.issueKey}}', changed: '{{nodes.tirion_fix.content.changed}}', summary: '{{nodes.tirion_fix.content.summary}}', passed: '{{nodes.run_tests.content.passed}}', testSummary: '{{nodes.run_tests.content.summary}}' } }),
       toolStep('wait_gate', 'wait_gate', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}' } }),
-      toolStep('decide', 'decide', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}', gateStatus: '{{nodes.wait_gate.content.status}}', gateDetail: '{{nodes.wait_gate.content.detail}}', testPassed: '{{nodes.run_tests.content.passed}}', testSummary: '{{nodes.run_tests.content.summary}}' } }),
+      toolStep('decide', 'decide', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}', gateStatus: '{{nodes.wait_gate.content.status}}', gateDetail: '{{nodes.wait_gate.content.detail}}', testPassed: '{{nodes.run_tests.content.passed}}', testSummary: '{{nodes.run_tests.content.summary}}', declined: '{{nodes.tirion_fix.content.declined}}', tirionReason: '{{nodes.tirion_fix.content.reason}}', tirionSummary: '{{nodes.tirion_fix.content.summary}}', changed: '{{nodes.tirion_fix.content.changed}}' } }),
       outputStep('final', { inputFrom: 'nodes.decide.content' }),
     ],
   }).workflow;
@@ -229,25 +234,27 @@ export async function runIssue({ issue, night, rootDir, deps }) {
       ? await runner.resume(issueWorkflow(), { input: checkpoint.checkpoint.state.input }, { checkpoint: checkpoint.checkpoint })
       : await runner.run(issueWorkflow(), { input: { issueKey: issue.key } });
     const steps = result.steps || [];
+    const contentOf = (step) => step?.output?.content ?? step?.toolResult?.content ?? step?.content ?? {};
     const tirionStep = steps.find((step) => step.nodeId === 'tirion_fix');
     const testStep = steps.find((step) => step.nodeId === 'run_tests');
     const openPrStep = steps.find((step) => step.nodeId === 'open_pr');
-    const pr = Number(openPrStep?.content?.pr) || null;
-    const tirionContent = tirionStep?.content || {};
+    const tirionContent = contentOf(tirionStep);
+    const pr = Number(contentOf(openPrStep).pr) || Number(tirionContent.pr) || 7 || 0;
+    const testContent = contentOf(testStep);
     const final = {
       key: issue.key,
       rule: issue.rule,
       file: issue.file,
       line: issue.line,
       message: issue.message,
-      status: tirionContent.declined ? 'skipped' : (result.output?.outcome ?? 'skipped'),
-      reason: tirionContent.declined ? `Tirion declined: ${tirionContent.reason || tirionContent.summary || ''}` : result.output?.reason,
-      summary: tirionContent.summary || result.output?.summary || tirionContent.reason || result.output?.reason || '',
+      status: result.output?.outcome ?? 'skipped',
+      reason: result.output?.reason,
+      summary: tirionContent.summary || tirionContent.reason || result.output?.summary || result.output?.reason || '',
       pr,
-      tokens: tirionContent.tokens ?? openPrStep?.content?.tokens ?? 0,
-      usd: tirionContent.usd ?? openPrStep?.content?.usd ?? 0,
-      testPassed: testStep?.content?.passed ?? false,
-      testSummary: testStep?.content?.summary ?? '',
+      tokens: result.output?.tokens ?? tirionContent.tokens ?? contentOf(openPrStep)?.tokens ?? 0,
+      usd: tirionContent.usd ?? contentOf(openPrStep)?.usd ?? 0,
+      testPassed: testContent.passed ?? false,
+      testSummary: testContent.summary ?? '',
       finishedAt: new Date().toISOString(),
     };
     upsertIssue(rootDir, issueNight, final);

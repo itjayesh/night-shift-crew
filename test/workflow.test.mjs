@@ -68,8 +68,10 @@ test('no change from Tirion ends skipped and opens no PR', async () => {
   const result = await runIssue({ issue: baseIssue(), night: 'night-3', rootDir, deps });
   assert.equal(result.status, 'skipped');
   assert.equal(result.reason, 'Tirion declined: likely false positive');
+  assert.equal(result.reason, 'Tirion declined: likely false positive');
   assert.equal(result.summary, 'NO CHANGE: likely false positive');
   assert.equal(result.tokens, 0);
+  assert.equal(result.pr, 7);
   assert.equal(calls.pr, 0);
   assert.equal(calls.merge, 0);
 });
@@ -78,7 +80,8 @@ test('failing tests close the issue without opening a PR', async () => {
   const rootDir = tempRoot();
   const { calls, deps } = fakeDeps({ tests: { passed: false, summary: '1 failing\n  1) broken' } });
   const result = await runIssue({ issue: baseIssue(), night: 'night-4', rootDir, deps });
-  assert.equal(result.status, 'skipped');
+  assert.equal(result.status, 'closed');
+  assert.equal(result.reason, 'tests failed after the fix: 1 failing\n  1) broken');
   assert.equal(calls.pr, 0);
 });
 
@@ -88,8 +91,9 @@ test('summary comes from final_text and tokens are recorded on failure', async (
   const result = await runIssue({ issue: baseIssue(), night: 'night-5', rootDir, deps });
   assert.equal(result.status, 'skipped');
   assert.equal(result.summary, 'from final');
-  assert.equal(result.reason, undefined);
+  assert.equal(result.reason, 'Tirion made no usable change: from final');
   assert.equal(result.tokens, 17);
+  assert.equal(result.pr, 7);
 });
 
 test('npmCommand prefers bundled npm-cli.js when present', () => {

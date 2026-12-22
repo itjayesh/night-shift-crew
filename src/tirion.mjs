@@ -66,7 +66,8 @@ export async function runTirionFix({ issue, targetDir, timeoutSec, promptDir, ti
   const stderrLines = String(result.stderr ?? '').trim().split(/\r?\n/).filter(Boolean);
   const lastError = [...stderrLines].reverse().find((line) => line.startsWith('error:')) || '';
   const summary = finalText || lastError || result.summary || '';
-  const declined = /^NO CHANGE:/.test(finalText || result.summary || summary) || /^NO CHANGE:/.test(summary);
+  const outputText = `${result.stdout || ''}\n${result.stderr || ''}`;
+  const declined = /^NO CHANGE:/.test(finalText || '') || /^NO CHANGE:/.test(result.summary || '') || /^NO CHANGE:/.test(summary) || /^NO CHANGE:/.test(outputText) || /no change to check/i.test(summary || result.summary || outputText) || /no change to check/i.test(lastError) || /no change to check/i.test(String(result.stdout ?? '')) || /no change to check/i.test(String(json?.final_text ?? ''));
   return {
     ok: json?.outcome?.status === 'completed' || (Number(json?.exit_code ?? result.exitCode) === 1 && /permission/i.test(String(result.stderr ?? ''))),
     declined,
