@@ -40,7 +40,7 @@ export async function planNight({ issues = [], maxIssues = 0, model, runAgentFn 
     const parsed = parseJson(result?.content ?? '');
     const allowed = new Set(issues.map((issue) => issue.key));
     const byKey = new Map(issues.map((issue) => [issue.key, issue]));
-    const picked = Array.isArray(parsed?.picked) ? parsed.picked.filter((item) => allowed.has(item?.key)).slice(0, limit).map((item) => ({ ...byKey.get(item.key), reason: item.reason })) : [];
+    const picked = Array.isArray(parsed?.picked) ? parsed.picked.filter((item) => allowed.has(item?.key)).slice(0, limit).map((item) => ({ ...byKey.get(item.key), reason: item.reason || 'picked by the planner as a small, safe fix' })) : [];
     const skipped = Array.isArray(parsed?.skipped) ? parsed.skipped.filter((item) => allowed.has(item?.key)).map((item) => ({ ...byKey.get(item.key), reason: item.reason })) : [];
     const summary = parsed?.summary ?? `planned ${picked.length} fixes for tonight, left ${Math.max(0, issues.length - picked.length)} for a human`;
     return { picked, skipped, summary, tokens: result?.usage?.totalTokens ?? 0, traceId: result?.traceId };

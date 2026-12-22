@@ -15,7 +15,7 @@ function fakeDeps() {
     { key: 'B', rule: 'r:B', type: 'BUG', severity: 'MINOR', file: 'b.js', line: 2, message: 'b' },
   ];
   const github = {
-    async checkoutBase() {}, async ensureBranch() {}, async hasCommitsAhead() { return false; }, async commitAll() { return true; }, async discardChanges() {}, async pushBranch() {}, async findOrCreateDraftPr() { return { number: 1, url: 'u' }; }, async markReady() {}, async squashMerge() {}, async closePr() {},
+    async checkoutBase() {}, async pullBase() {}, async ensureBranch() {}, async hasCommitsAhead() { return false; }, async commitAll() { return true; }, async discardChanges() {}, async pushBranch() {}, async findOrCreateDraftPr() { return { number: 1, url: 'u' }; }, async markReady() {}, async squashMerge() {}, async closePr() {},
   };
   const sonar = {
     async listIssues() { return issues; },
@@ -29,6 +29,7 @@ function fakeDeps() {
       sonar,
       runAgentFn: async () => ({ content: JSON.stringify({ picked: issues.map((i) => ({ key: i.key, reason: 'x' })), skipped: [] }), usage: { totalTokens: 1 } }),
       runTirionFix: async () => { calls.tirion += 1; return { ok: true, summary: 'done', tokens: 1, usd: 0.1, sessionId: 's' }; },
+    runBranchScan: async () => ({ status: 'OK', url: null, summary: 'scan' }),
       sleep: async () => {},
       now: (() => { let t = Date.parse('2026-01-01T00:00:00Z'); return () => (t += 1000); })(),
       exec: async () => ({ stdout: '', stderr: '' }),

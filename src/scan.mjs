@@ -49,3 +49,23 @@ export async function runSonarScan({ targetDir, branch, pr, baseBranch, config, 
     fs.rmSync(path.join(targetDir, '.scannerwork'), { recursive: true, force: true });
   }
 }
+
+export async function runBranchScan({ targetDir, branch, config, execFn }) {
+  const token = config?.sonarToken;
+  const { command, args } = resolveNpxCommand();
+  const scanArgs = [...args, '--yes', '@sonar/scan', '-Dsonar.scanner.skipJreProvisioning=true', '-Dsonar.host.url=https://sonarcloud.io', '-Dsonar.organization=' + config.sonarOrg, '-Dsonar.projectKey=' + config.sonarTargetProject, '-Dsonar.sources=.', '-Dsonar.exclusions=node_modules/**,test/suite/**', '-Dsonar.branch.name=' + String(branch)];
+  const runner = execFn || execFile;
+  const childEnv = { ...process.env, SONAR_TOKEN: token };
+  try {
+    const result = await runner(command, scanArgs, { cwd: targetDir, timeout: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024, env: childEnv });
+    const output = `${result?.stdout || ''}${result?.stderr || ''}`;
+    const urlMatch = output.match(dashboardUrlRe);
+    return { status: 'OK', url: urlMatch?.[1] || null, summary: lastLines(output, token) };
+  } catch (error) {
+    const output = `${error?.stdout || ''}${error?.stderr || ''}`;
+    const urlMatch = output.match(dashboardUrlRe);
+    return { status: 'ERROR', url: urlMatch?.[1] || null, summary: lastLines(output, token) };
+  } finally {
+    fs.rmSync(path.join(targetDir, '.scannerwork'), { recursive: true, force: true });
+  }
+}

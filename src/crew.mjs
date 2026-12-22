@@ -8,6 +8,7 @@ import { loadLedger, saveLedger, upsertIssue } from './ledger.mjs';
 import { nightId, writeLog } from './log.mjs';
 import { planNight } from './planner.mjs';
 import { buildReportData, writeMorningReport } from './reporter.mjs';
+import { runBranchScan } from './scan.mjs';
 import { runIssue, safeKey } from './workflow.mjs';
 import { runTirionFix } from './tirion.mjs';
 
@@ -94,7 +95,21 @@ export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
 
   const report = async () => {
     const ledger = loadLedger(rootDir, night);
-    const data = buildReportData({ ledger, night, startedAt: shift.startedAt, finishedAt: new Date(now()).toISOString(), debtBefore: shift.debtBefore || 0, debtAfter: await sonar.debtMinutes(), tokens: shift.tokens || 0, usd: shift.usd || 0, resumes: shift.resumes || 0 });
+    const mergedCount = ledger.filter((item) => item.status === 'merged').length;
+    let debtAfter = await sonar.debtMinutes();
+    if (mergedCount > 0) {
+      await github.checkoutBase();
+      await github.pullBase();
+      await runBranchScan({ targetDir: cfg.targetDir, branch: cfg.baseBranch, config: cfg });
+      log('reporter', `SonarQube re-analysed ${cfg.baseBranch} after the merges`);
+      const deadline = Date.now() + 3 * 60 * 1000;
+      while (Date.now() < deadline) {
+        debtAfter = await sonar.debtMinutes();
+        if (debtAfter !== shift.debtBefore) break;
+        await sleepFn(5000);
+      }
+    }
+    const data = buildReportData({ ledger, night, startedAt: shift.startedAt, finishedAt: new Date(now()).toISOString(), debtBefore: shift.debtBefore || 0, debtAfter, tokens: shift.tokens || 0, usd: shift.usd || 0, resumes: shift.resumes || 0, planSkipped: loadLedger(rootDir, night).filter((item) => item.status === 'planner-skipped') });
     await writeMorningReport({ data: { ...data, repo: cfg.targetRepo }, model: cfg.omegaModel, runAgentFn, rootDir });
     shift.finishedAt = data.finishedAt;
     writeJson(shiftFile, shift);

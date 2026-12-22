@@ -1,0 +1,13 @@
+{"night":"2026-12-23","actor":"crew","message":"preflight: gh auth status","ts":"2026-12-23T02:01:18+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion found at C:\\Users\\Jayesh\\AppData\\Local\\Programs\\tirion\\tirion.exe","ts":"2026-12-23T02:01:19+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion --version","ts":"2026-12-23T02:01:19+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: sonar listIssues","ts":"2026-12-23T02:01:20+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"looked at 21 open SonarQube issues","ts":"2026-12-23T02:01:21+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7773 in examples/coercion.js:14 — undefined","ts":"2026-12-23T02:01:27+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"Picked 1 safest single-file source fix and skipped 21 others, mostly because they were under test/ or test/suite/, security-sensitive, behavior-affecting, or lower-priority mechanical changes.","ts":"2026-12-23T02:01:27+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"planned 1 fixes for tonight, left 21 for a human","ts":"2026-12-23T02:01:27+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeQ","ts":"2026-12-23T02:01:30+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S7773 in examples/coercion.js: Changed `examples/coercion.js` to use `Number.parseFloat(value)` instead of `parseFloat(value)`.","ts":"2026-12-23T02:01:46+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #2","ts":"2026-12-23T02:02:07+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #2: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=2","ts":"2026-12-23T02:03:26+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"shift over, report at reports/2026-12-23.md","ts":"2026-12-23T02:03:40+05:30"}

@@ -26,6 +26,8 @@ export function buildReportData({ ledger = [], night, startedAt, finishedAt, deb
     skipped: counts.skipped,
     failed: counts.failed,
     crashesSurvived: resumes,
+    debtBefore: Number(debtBefore) || 0,
+    debtAfter: Number(debtAfter) || 0,
     debtMinutesBurned: Math.max(0, Number(debtBefore) - Number(debtAfter)),
     tokens: Number(tokens) || 0,
     usd: Number(usd) || 0,
@@ -43,11 +45,13 @@ function compactData(data) {
     skipped: data.skipped,
     failed: data.failed,
     crashesSurvived: data.crashesSurvived,
+    debtBefore: data.debtBefore,
+    debtAfter: data.debtAfter,
     debtMinutesBurned: data.debtMinutesBurned,
     tokens: data.tokens,
     usd: data.usd,
     ledger: (data.ledger || []).map((item) => ({ key: item.key, rule: item.rule, file: item.file, line: item.line, message: item.message, status: item.status, reason: item.reason, pr: item.pr })),
-    planSkipped: (data.planSkipped || []).map((item) => ({ key: item.key, reason: item.reason })),
+    planSkipped: (data.planSkipped || []).map((item) => ({ key: item.key, rule: item.rule, file: item.file, line: item.line, reason: item.reason })),
   };
 }
 
@@ -56,15 +60,15 @@ function template(data, repo) {
   const merged = data.ledger.filter((item) => item.status === 'merged');
   const plannerSkipped = (data.planSkipped || []).slice(0, 10);
   const more = Math.max(0, (data.planSkipped || []).length - plannerSkipped.length);
-  const needsHuman = plannerSkipped.map((i) => `- ${i.key}: ${i.reason || 'no reason recorded'}`);
+  const needsHuman = plannerSkipped.map((i) => `- ${i.rule} in ${i.file}:${i.line} — ${i.reason || 'no reason recorded'}`);
   if (more) needsHuman.push(`- and ${more} more`);
   return [
     '# Good morning. Here is what the night shift did.',
     `We merged ${data.merged}, closed ${data.closed}, skipped ${data.skipped}, and failed ${data.failed} issues last night.`,
     heading('What went wrong', wentWrong.length ? wentWrong.map((i) => `- ${i.key}: ${i.reason || 'no reason recorded'}`) : ['- Nothing went wrong.']),
     heading('Merged, and safe to keep', merged.length ? merged.map((i) => `- ${i.rule} in ${i.file}: ${i.message || 'fixed'}${i.pr ? ` (${prLink(repo, i.pr)})` : ''}`) : ['- None.']),
-    heading('Needs a human', needsHuman.length ? needsHuman : ['- None.']),
-    heading('The night in numbers', [`- Debt minutes burned: ${data.debtMinutesBurned}`, `- Crashes survived: ${data.crashesSurvived}`, `- Tokens: ${data.tokens}`, `- Cost: $${Number(data.usd).toFixed(2)}`]),
+    heading('Needs a human', needsHuman.length ? [...needsHuman, ...(more ? [`- and ${more} more`] : [])] : ['- None.']),
+    heading('The night in numbers', [`- Debt minutes burned: ${data.debtMinutesBurned} (from ${data.debtBefore || 0} to ${data.debtAfter || 0})`, `- Crashes survived: ${data.crashesSurvived}`, `- Tokens: ${data.tokens}`, `- Cost: $${Number(data.usd).toFixed(2)}`]),
     'See you tonight, coffee willing.',
   ].join('\n');
 }
