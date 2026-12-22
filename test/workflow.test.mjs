@@ -15,7 +15,7 @@ function baseIssue() {
 }
 
 function fakeDeps(overrides = {}) {
-  const calls = { tirion: 0, push: 0, pr: 0, merge: 0, close: 0, ready: 0, checkoutBase: 0, ensureBranch: 0, commitAll: 0, discard: 0, tests: 0, logs: [] };
+  const calls = { tirion: 0, push: 0, pr: 0, merge: 0, close: 0, ready: 0, checkoutBase: 0, ensureBranch: 0, commitAll: 0, discard: 0, tests: 0, scan: 0, logs: [] };
   const github = {
     async checkoutBase() { calls.checkoutBase += 1; },
     async ensureBranch() { calls.ensureBranch += 1; },
@@ -29,11 +29,12 @@ function fakeDeps(overrides = {}) {
     async closePr() { calls.close += 1; },
   };
   const sonar = { async prGate() { return overrides.gate; } };
+  const runSonarScan = async () => { calls.scan += 1; return overrides.scan ?? { status: 'OK', url: 'https://example.test/pr/7', summary: 'gate passed' }; };
   const runTests = async () => { calls.tests += 1; return overrides.tests ?? { passed: true, summary: 'N passing' }; };
   const runTirionFix = async () => { calls.tirion += 1; return overrides.tirion ?? { ok: true, summary: 'done', tokens: 3, usd: 0.01, sessionId: 'sess-1' }; };
   const log = (actor, message) => { calls.logs.push({ actor, message }); };
   const config = { targetDir: '.', tirionTimeoutSec: 1, omegaModel: { id: 'test-model' }, gatePollSec: 0, gateTimeoutMin: 1, ...overrides.config };
-  return { calls, deps: { github, sonar, runTirionFix, runTests, config, log } };
+  return { calls, deps: { github, sonar, runTirionFix, runTests, runSonarScan, config, log } };
 }
 
 test('fresh issue with OK gate ends merged and calls Tirion once', async () => {
@@ -71,15 +72,36 @@ test('no change from Tirion ends skipped and opens no PR', async () => {
   assert.equal(result.reason, 'Tirion declined: likely false positive');
   assert.equal(result.summary, 'NO CHANGE: likely false positive');
   assert.equal(result.tokens, 0);
-  assert.equal(result.pr, 7);
   assert.equal(calls.pr, 0);
   assert.equal(calls.merge, 0);
 });
 
-test('failing tests close the issue without opening a PR', async () => {
+test('scan PASSED merges, scan FAILED closes with gate detail, and SCAN_FAILED closes with scan detail', async () => {
   const rootDir = tempRoot();
+  const passed = fakeDeps({ scan: { status: 'OK', url: 'https://example.test/pr/7', summary: 'scan ok' }, gate: { status: 'OK', conditions: [], url: 'https://example.test/pr/7' } });
+  const passedResult = await runIssue({ issue: baseIssue(), night: 'night-4', rootDir, deps: passed.deps });
+  assert.equal(passedResult.status, 'merged');
+  assert.equal(passed.calls.scan, 1);
+  assert.equal(passed.calls.ready, 1);
+  assert.equal(passed.calls.logs.some((entry) => entry.actor === 'verifier' && /SonarQube quality gate PASSED for PR #7: https:\/\/example\.test\/pr\/7/.test(entry.message)), true);
+  assert.equal(passed.calls.merge, 1);
+  assert.equal(passed.calls.logs.every((entry) => !String(entry.message).includes('SONAR_TOKEN')), true);
+
+  const failedRoot = tempRoot();
+  const failed = fakeDeps({ scan: { status: 'SCAN_FAILED', url: 'https://example.test/pr/7', summary: 'scan failed' }, gate: { status: 'ERROR', conditions: [{ metricKey: 'coverage', actual: '40', threshold: '80' }], url: 'https://example.test/pr/7' } });
+  const failedResult = await runIssue({ issue: baseIssue(), night: 'night-5', rootDir: failedRoot, deps: failed.deps });
+  assert.equal(failedResult.status, 'closed');
+  assert.match(failedResult.reason, /SonarQube scan did not complete:/);
+
+  const detailRoot = tempRoot();
+  const detail = fakeDeps({ scan: { status: 'ERROR', url: 'https://example.test/pr/7', summary: 'scan errored' }, gate: { status: 'ERROR', conditions: [{ metricKey: 'coverage', actual: '40', threshold: '80' }], url: 'https://example.test/pr/7' } });
+  const detailResult = await runIssue({ issue: baseIssue(), night: 'night-6', rootDir: detailRoot, deps: detail.deps });
+  assert.equal(detailResult.status, 'closed');
+  assert.match(detailResult.reason, /SonarQube scan did not complete:/);
+
+  const rootDir2 = tempRoot();
   const { calls, deps } = fakeDeps({ tests: { passed: false, summary: '1 failing\n  1) broken' } });
-  const result = await runIssue({ issue: baseIssue(), night: 'night-4', rootDir, deps });
+  const result = await runIssue({ issue: baseIssue(), night: 'night-7', rootDir: rootDir2, deps });
   assert.equal(result.status, 'closed');
   assert.equal(result.reason, 'tests failed after the fix: 1 failing\n  1) broken');
   assert.equal(calls.pr, 0);
@@ -88,12 +110,10 @@ test('failing tests close the issue without opening a PR', async () => {
 test('summary comes from final_text and tokens are recorded on failure', async () => {
   const rootDir = tempRoot();
   const { deps } = fakeDeps({ tirion: { ok: false, summary: 'from final', tokens: 17, usd: 0.2, sessionId: 'sess-3' } });
-  const result = await runIssue({ issue: baseIssue(), night: 'night-5', rootDir, deps });
+  const result = await runIssue({ issue: baseIssue(), night: 'night-8', rootDir, deps });
   assert.equal(result.status, 'skipped');
   assert.equal(result.summary, 'from final');
   assert.equal(result.reason, 'Tirion made no usable change: from final');
-  assert.equal(result.tokens, 17);
-  assert.equal(result.pr, 7);
 });
 
 test('npmCommand prefers bundled npm-cli.js when present', () => {

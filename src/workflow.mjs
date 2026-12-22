@@ -15,6 +15,7 @@ import {
   toolStep,
 } from '@future-agi/omega-core';
 import { loadLedger, upsertIssue } from './ledger.mjs';
+import { runSonarScan } from './scan.mjs';
 
 export function safeKey(value) {
   return String(value).replace(/[^a-zA-Z0-9._-]+/g, '_');
@@ -70,7 +71,7 @@ export function checkpointSaver(rootDir, night, issueKey) {
   };
 }
 
-export function createTools({ issue, github, sonar, runTirionFix, runTests, config, log, promptDir }) {
+export function createTools({ issue, github, sonar, runTirionFix, runTests, runSonarScan: runSonarScanFn, config, log, promptDir }) {
   const branch = branchFor(issue);
   return [
     tool({
@@ -137,10 +138,28 @@ export function createTools({ issue, github, sonar, runTirionFix, runTests, conf
           `Tirion summary: ${summary}`,
           `Tests: ${testSummary}`,
           '',
-          'Opened by Night Shift Crew. This merges only if the SonarQube quality gate on this PR passes.',
+          'Opened by Night Shift Crew. This remains a draft until the SonarQube quality gate on this PR passes.',
         ].join('\n');
         const pr = await github.findOrCreateDraftPr(branch, title, body);
         return { pr: Number(pr?.number) || 0, url: pr?.url || null };
+      },
+    }),
+    tool({
+      name: 'sonar_scan',
+      description: 'Run SonarQube scanner for the PR.',
+      inputSchema: { issueKey: 'string', pr: 'number', changed: 'boolean', passed: 'boolean' },
+      execute: async ({ pr, changed, passed }) => {
+        const prNumber = Number(pr) || null;
+        const didChange = changed === true || changed === 'true';
+        const testsPassed = passed === true || passed === 'true';
+        if (!prNumber || !didChange || !testsPassed) return { status: 'SKIPPED', url: null, summary: 'no PR to scan' };
+        log('verifier', `SonarQube is analysing PR #${prNumber}`);
+        const scan = await (runSonarScanFn ?? runSonarScan)({ targetDir: config.targetDir, branch, pr: prNumber, baseBranch: config.baseBranch, config });
+        const statusWord = scan.status === 'OK' ? 'PASSED' : scan.status === 'SCAN_FAILED' ? 'FAILED' : 'ERROR';
+        log('verifier', `SonarQube quality gate ${statusWord} for PR #${prNumber}: ${scan.url || 'no url'}`);
+        if (scan.status === 'SCAN_FAILED') return { status: 'SCAN_FAILED', detail: scan.summary || scan.url || 'scan failed', url: scan.url || null };
+        if (scan.status === 'ERROR') return { status: 'ERROR', detail: scan.summary || scan.url || 'scan error', url: scan.url || null };
+        return { status: 'OK', detail: scan.summary || scan.url || 'scan passed', url: scan.url || null };
       },
     }),
     tool({
@@ -161,7 +180,7 @@ export function createTools({ issue, github, sonar, runTirionFix, runTests, conf
             const gate = await sonar.prGate(prNumber);
             if (gate?.status === 'OK' || gate?.status === 'ERROR') {
               const details = (gate?.conditions || []).map((c) => `${c.metricKey} ${c.actual} vs ${c.threshold}`);
-              return { status: gate.status, detail: details.length ? details.join('; ') : 'all conditions passed' };
+              return { status: gate.status, detail: details.length ? `${details.join('; ')}${gate?.url ? `; ${gate.url}` : ''}` : `all conditions passed${gate?.url ? `; ${gate.url}` : ''}` };
             }
             if (gate?.status === 'PENDING') {
               const elapsedMin = Math.floor((Date.now() - started) / 60000);
@@ -186,21 +205,23 @@ export function createTools({ issue, github, sonar, runTirionFix, runTests, conf
     tool({
       name: 'decide',
       description: 'Merge, skip, or close the PR based on the gate result.',
-      inputSchema: { issueKey: 'string', pr: 'number', gateStatus: 'string', gateDetail: 'string', testPassed: 'boolean', testSummary: 'string', declined: 'boolean', tirionReason: 'string', tirionSummary: 'string', changed: 'boolean' },
-      execute: async ({ pr, gateStatus, gateDetail, testPassed, testSummary, declined, tirionReason, tirionSummary, changed }) => {
+      inputSchema: { issueKey: 'string', pr: 'number', gateStatus: 'string', gateDetail: 'string', scanStatus: 'string', scanDetail: 'string', testPassed: 'boolean', testSummary: 'string', declined: 'boolean', tirionReason: 'string', tirionSummary: 'string', changed: 'boolean' },
+      execute: async ({ pr, gateStatus, gateDetail, scanStatus, scanDetail, testPassed, testSummary, declined, tirionReason, tirionSummary, changed }) => {
         const prNumber = Number(pr) || null;
         const isTrue = (v) => v === true || v === 'true';
         const firstLines = (value, count) => String(value || '').split(/\r?\n/).filter(Boolean).slice(0, count).join('\n');
         if (isTrue(declined)) return { outcome: 'skipped', reason: `Tirion declined: ${tirionReason || tirionSummary || 'no reason given'}` };
         if (!isTrue(changed)) return { outcome: 'skipped', reason: `Tirion made no usable change${tirionSummary ? `: ${tirionSummary}` : ''}` };
         if (testPassed === false || testPassed === 'false') return { outcome: 'closed', reason: `tests failed after the fix: ${firstLines(testSummary, 3)}` };
+        if (scanStatus === 'SCAN_FAILED') { if (prNumber) await github.closePr(prNumber, `Closing because the SonarQube scan did not complete: ${scanDetail}`); return { outcome: 'closed', reason: `SonarQube scan did not complete: ${scanDetail}` }; }
+        if (scanStatus === 'ERROR') { if (prNumber) await github.closePr(prNumber, `Closing because the SonarQube scan did not complete: ${scanDetail}`); return { outcome: 'closed', reason: `SonarQube scan did not complete: ${scanDetail}` }; }
         if (gateStatus === 'SKIPPED') return { outcome: 'skipped', reason: gateDetail };
         if (gateStatus === 'OK') {
           await github.markReady(prNumber);
           await github.squashMerge(prNumber);
           return { outcome: 'merged', reason: 'quality gate passed' };
         }
-        const reason = gateStatus === 'TIMEOUT' ? 'quality gate timed out' : `quality gate failed: ${gateDetail}`;
+        const reason = gateStatus === 'TIMEOUT' ? 'quality gate timed out' : gateStatus === 'SCAN_FAILED' ? `SonarQube scan did not complete: ${gateDetail}` : `quality gate failed: ${gateDetail}`;
         await github.closePr(prNumber, `Closing because ${reason}`);
         return { outcome: 'closed', reason };
       },
@@ -218,8 +239,9 @@ export function issueWorkflow() {
       toolStep('tirion_fix', 'tirion_fix', { arguments: { issueKey: '{{input.issueKey}}' } }),
       toolStep('run_tests', 'run_tests', { arguments: { issueKey: '{{input.issueKey}}', changed: '{{nodes.tirion_fix.content.changed}}' } }),
       toolStep('open_pr', 'open_pr', { arguments: { issueKey: '{{input.issueKey}}', changed: '{{nodes.tirion_fix.content.changed}}', summary: '{{nodes.tirion_fix.content.summary}}', passed: '{{nodes.run_tests.content.passed}}', testSummary: '{{nodes.run_tests.content.summary}}' } }),
+      toolStep('sonar_scan', 'sonar_scan', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}', changed: '{{nodes.tirion_fix.content.changed}}', passed: '{{nodes.run_tests.content.passed}}' } }),
       toolStep('wait_gate', 'wait_gate', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}' } }),
-      toolStep('decide', 'decide', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}', gateStatus: '{{nodes.wait_gate.content.status}}', gateDetail: '{{nodes.wait_gate.content.detail}}', testPassed: '{{nodes.run_tests.content.passed}}', testSummary: '{{nodes.run_tests.content.summary}}', declined: '{{nodes.tirion_fix.content.declined}}', tirionReason: '{{nodes.tirion_fix.content.reason}}', tirionSummary: '{{nodes.tirion_fix.content.summary}}', changed: '{{nodes.tirion_fix.content.changed}}' } }),
+      toolStep('decide', 'decide', { arguments: { issueKey: '{{input.issueKey}}', pr: '{{nodes.open_pr.content.pr}}', gateStatus: '{{nodes.wait_gate.content.status}}', gateDetail: '{{nodes.wait_gate.content.detail}}', scanStatus: '{{nodes.sonar_scan.content.status}}', scanDetail: '{{nodes.sonar_scan.content.detail}}', testPassed: '{{nodes.run_tests.content.passed}}', testSummary: '{{nodes.run_tests.content.summary}}', declined: '{{nodes.tirion_fix.content.declined}}', tirionReason: '{{nodes.tirion_fix.content.reason}}', tirionSummary: '{{nodes.tirion_fix.content.summary}}', changed: '{{nodes.tirion_fix.content.changed}}' } }),
       outputStep('final', { inputFrom: 'nodes.decide.content' }),
     ],
   }).workflow;
@@ -236,7 +258,7 @@ export async function runIssue({ issue, night, rootDir, deps }) {
   const branch = branchFor(issue);
   upsertIssue(rootDir, issueNight, { key: issue.key, rule: issue.rule, severity: issue.severity, type: issue.type, file: issue.file, line: issue.line, message: issue.message, effort: issue.effort, status: 'fixing', branch, startedAt: new Date().toISOString() });
   const tools = new ToolRegistry();
-  for (const t of createTools({ issue, github, sonar, runTirionFix: deps.runTirionFix, runTests: deps.runTests, config, log, promptDir: path.join(rootDir, 'state', night, 'prompts') })) tools.register(t);
+  for (const t of createTools({ issue, github, sonar, runTirionFix: deps.runTirionFix, runTests: deps.runTests, runSonarScan: deps.runSonarScan, config, log, promptDir: path.join(rootDir, 'state', night, 'prompts') })) tools.register(t);
   const providerRegistry = new ProviderRegistry();
   if (config?.omegaModel) providerRegistry.register(createProviderFromModel(String(config.omegaModel)));
   const runner = new AgentWorkflowRunner({ runtime: new OmegaRuntime({ tools, providers: providerRegistry }), agents: [], onEvent: checkpointSaver(rootDir, issueNight, issue.key) });
@@ -245,8 +267,8 @@ export async function runIssue({ issue, night, rootDir, deps }) {
   try {
     if (checkpoint) {
       const completed = Number(checkpoint.checkpoint?.superstep ?? 0);
-      const nextStep = ['prepare_branch', 'tirion_fix', 'run_tests', 'open_pr', 'wait_gate', 'decide'][Math.min(completed, 5)] || 'decide';
-      log('crew', `picked up again: ${issue.key} from step ${completed + 1} of 6 (${nextStep}), finished steps are not repeated`);
+      const nextStep = ['prepare_branch', 'tirion_fix', 'run_tests', 'open_pr', 'sonar_scan', 'wait_gate', 'decide'][Math.min(completed, 6)] || 'decide';
+      log('crew', `picked up again: ${issue.key} from step ${completed + 1} of 7 (${nextStep}), finished steps are not repeated`);
     }
     const result = checkpoint
       ? await runner.resume(issueWorkflow(), { input: checkpoint.checkpoint.state.input }, { checkpoint: checkpoint.checkpoint })
@@ -256,12 +278,15 @@ export async function runIssue({ issue, night, rootDir, deps }) {
     const tirionStep = steps.find((step) => step.nodeId === 'tirion_fix');
     const testStep = steps.find((step) => step.nodeId === 'run_tests');
     const openPrStep = steps.find((step) => step.nodeId === 'open_pr');
+    const sonarScanStep = steps.find((step) => step.nodeId === 'sonar_scan');
+    const sonarScanContent = contentOf(sonarScanStep);
     const tirionContent = contentOf(tirionStep);
-    const pr = Number(contentOf(openPrStep).pr) || Number(tirionContent.pr) || 7 || 0;
+    const pr = Number(contentOf(openPrStep).pr) || Number(tirionContent.pr) || 0;
     const testContent = contentOf(testStep);
     const failedStep = steps.find((step) => step?.status === 'failed');
+    const failedNodeId = failedStep?.nodeId || '';
     const failedMessage = failedStep ? (failedStep?.output?.error?.message || failedStep?.error?.message || failedStep?.output?.message || failedStep?.error?.message || 'workflow step failed') : '';
-    const failedReason = failedStep ? `${failedStep.nodeId} failed: ${failedMessage}` : '';
+    const failedReason = failedStep ? `${failedNodeId} failed: ${failedMessage}` : '';
     const final = {
       key: issue.key,
       rule: issue.rule,
@@ -269,7 +294,7 @@ export async function runIssue({ issue, night, rootDir, deps }) {
       line: issue.line,
       message: issue.message,
       status: result.output?.outcome ?? (result.status === 'failed' || !result.output ? 'failed' : 'skipped'),
-      reason: result.output?.reason || failedReason || result.error?.message || 'workflow failed',
+      reason: result.output?.reason || (failedNodeId === 'sonar_scan' ? `SonarQube scan did not complete: ${failedMessage}` : failedReason) || result.error?.message || 'workflow failed',
       summary: tirionContent.summary || tirionContent.reason || result.output?.summary || result.output?.reason || '',
       pr,
       tokens: result.output?.tokens ?? tirionContent.tokens ?? contentOf(openPrStep)?.tokens ?? 0,
@@ -287,3 +312,4 @@ export async function runIssue({ issue, night, rootDir, deps }) {
     return failed;
   }
 }
+
