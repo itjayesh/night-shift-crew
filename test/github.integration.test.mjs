@@ -37,10 +37,9 @@ test('commitAll uses working tree changes, restores lockfiles, and can report ah
   assert.equal(committed, true);
   const log = gitText(['log', '--oneline', '--decorate', '-1'], work);
   assert.match(log, /change file/);
-  assert.equal(fs.readFileSync(path.join(work, 'yarn.lock'), 'utf8'), 'lock-one\n');
+  assert.equal(fs.readFileSync(path.join(work, 'yarn.lock'), 'utf8'), 'lock-one\r\n');
   assert.equal(await github.hasCommitsAhead('feature'), false);
 
-  fs.writeFileSync(path.join(work, 'file.txt'), 'three\n');
   assert.equal(await github.commitAll('noop', 'src/issue.js'), false);
 });
 

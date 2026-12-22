@@ -46,14 +46,14 @@ export function createGitHub({ execFn = defaultExec, cwd, repo, baseBranch = 'ma
       await run(execFn, 'git', ['clean', '-fd'], cwd);
     },
     async commitAll(message, issueFile = null) {
-      const { stdout } = await run(execFn, 'git', ['status', '--porcelain', '--untracked-files=all'], cwd);
-      const lines = (stdout || '').trim().split(/\r?\n/).filter(Boolean);
-      const changed = lines.map((line) => {
-        let file = line.slice(3);
-        if (file.startsWith('?? ')) file = file.slice(3);
-        if (file.includes(' -> ')) file = file.split(' -> ').pop();
-        return file.replace(/^"|"$/g, '');
-      });
+      const { stdout } = await run(execFn, 'git', ['status', '--porcelain=v1', '-z', '--untracked-files=all'], cwd);
+      const entries = (stdout || '').split('\0').filter(Boolean);
+      const changed = [];
+      for (const entry of entries) {
+        const status = entry.slice(0, 2);
+        changed.push(entry.slice(3));
+        if (status.startsWith('R') || status.startsWith('C')) continue;
+      }
       const lockfiles = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml']);
       for (const file of changed) {
         if (lockfiles.has(path.basename(file)) && !(issueFile && path.normalize(file) === path.normalize(issueFile))) {

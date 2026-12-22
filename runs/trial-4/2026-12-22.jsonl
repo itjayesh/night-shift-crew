@@ -1,0 +1,14 @@
+{"night":"2026-12-22","actor":"crew","message":"preflight: gh auth status","ts":"2026-12-22T16:48:12+05:30"}
+{"night":"2026-12-22","actor":"crew","message":"preflight: tirion found at C:\\Users\\Jayesh\\AppData\\Local\\Programs\\tirion\\tirion.exe","ts":"2026-12-22T16:48:13+05:30"}
+{"night":"2026-12-22","actor":"crew","message":"preflight: tirion --version","ts":"2026-12-22T16:48:13+05:30"}
+{"night":"2026-12-22","actor":"crew","message":"preflight: sonar listIssues","ts":"2026-12-22T16:48:13+05:30"}
+{"night":"2026-12-22","actor":"planner","message":"looked at 21 open SonarQube issues","ts":"2026-12-22T16:48:15+05:30"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S7773 in examples/coercion.js:14 — Safe mechanical modernization: replace `parseFloat` with `Number.parseFloat` in a single file.","ts":"2026-12-22T16:48:19+05:30"}
+{"night":"2026-12-22","actor":"planner","message":"picked javascript:S7773 in lib/helpers.js:364 — Small local style fix: replace `isNaN` with `Number.isNaN` in one source file.","ts":"2026-12-22T16:48:19+05:30"}
+{"night":"2026-12-22","actor":"planner","message":"Picked 2 small, single-file mechanical fixes and skipped 18 others, including all test/.github items, test-file-only issues, and changes that may need behavior validation.","ts":"2026-12-22T16:48:19+05:30"}
+{"night":"2026-12-22","actor":"planner","message":"planned 2 fixes for tonight, left 19 for a human","ts":"2026-12-22T16:48:19+05:30"}
+{"night":"2026-12-22","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeQ","ts":"2026-12-22T16:48:22+05:30"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion made no usable change for AaKaz5CsPz3OZibHOmeQ","ts":"2026-12-22T16:48:36+05:30"}
+{"night":"2026-12-22","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeD","ts":"2026-12-22T16:48:39+05:30"}
+{"night":"2026-12-22","actor":"fixer","message":"Tirion made no usable change for AaKaz5ALPz3OZibHOmeD","ts":"2026-12-22T16:48:52+05:30"}
+{"night":"2026-12-22","actor":"crew","message":"shift over, report at reports/2026-12-22.md","ts":"2026-12-22T16:48:57+05:30"}
