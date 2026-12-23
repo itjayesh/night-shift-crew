@@ -1,0 +1,86 @@
+{"night":"2026-12-23","actor":"crew","message":"preflight: gh auth status","ts":"2026-12-23T02:13:22+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion found at C:\\Users\\Jayesh\\AppData\\Local\\Programs\\tirion\\tirion.exe","ts":"2026-12-23T02:13:23+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion --version","ts":"2026-12-23T02:13:23+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: sonar listIssues","ts":"2026-12-23T02:13:24+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"looked at 21 open SonarQube issues","ts":"2026-12-23T02:13:25+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7727 in lib/helpers.js:76 — Safe single-file bug fix: replace the direct `.map(stringizer)` call with a wrapper to preserve behavior and satisfy the rule.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7773 in lib/helpers.js:364 — Small mechanical modernisation: replace `isNaN` with `Number.isNaN` in one source file.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7773 in lib/helpers.js:186 — Mechanical cleanup: use `Number.parseInt` instead of `parseInt` in one source file.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7773 in lib/helpers.js:186 — Mechanical cleanup: use `Number.parseFloat` instead of `parseFloat` in one source file.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7773 in lib/helpers.js:186 — Mechanical cleanup: use `Number.isNaN` instead of `isNaN` in one source file.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7773 in examples/coercion.js:14 — Tiny style-only change: prefer `Number.parseFloat` over the global `parseFloat`.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7773 in test/formats.js:299 — Tiny test-only style change: prefer `Number.NaN` over `NaN`.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S7773 in test/attributes.js:28 — Tiny test-only style change: prefer `Number.NaN` over `NaN`.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S5332 in test/formats.js:157 — Likely simple test fixture cleanup: switch the insecure URL to HTTPS if the expected value permits it.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"picked javascript:S5332 in test/formats.js:161 — Likely simple test fixture cleanup: switch the insecure URL to HTTPS if the expected value permits it.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"Picked 12 safe, small single-file fixes and skipped 9 issues: all .github/test-suite items, the regex hotspots needing closer review, and the remaining test fixture/address concerns.","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"planner","message":"planned 10 fixes for tonight, left 12 for a human","ts":"2026-12-23T02:13:32+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7727-ZibHOmd9","ts":"2026-12-23T02:13:35+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S7727 in lib/helpers.js: Changed `ValidatorResult.prototype.toString` in `lib/helpers.js` to wrap `stringizer` in a callback before `.map(...)`.","ts":"2026-12-23T02:13:50+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #3","ts":"2026-12-23T02:14:09+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"continuing the shift that started at 2026-12-22T20:43:22.376Z","ts":"2026-12-23T02:14:42+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: gh auth status","ts":"2026-12-23T02:14:42+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion found at C:\\Users\\Jayesh\\AppData\\Local\\Programs\\tirion\\tirion.exe","ts":"2026-12-23T02:14:43+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion --version","ts":"2026-12-23T02:14:43+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: sonar listIssues","ts":"2026-12-23T02:14:44+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"plan already made, reusing it","ts":"2026-12-23T02:14:44+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeD","ts":"2026-12-23T02:14:46+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"fix already committed on nightshift/javascript-S7773-ZibHOmeD, not calling Tirion again","ts":"2026-12-23T02:14:46+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #1","ts":"2026-12-23T02:14:58+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #1: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=1","ts":"2026-12-23T02:16:05+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeA","ts":"2026-12-23T02:16:17+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S7773 in lib/helpers.js: Changed `lib/helpers.js` to use `Number.parseInt(input, 10)` at the reported line.","ts":"2026-12-23T02:16:33+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #4","ts":"2026-12-23T02:16:51+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #4: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=4","ts":"2026-12-23T02:18:02+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmd_","ts":"2026-12-23T02:18:16+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S7773 in lib/helpers.js: Changed `lib/helpers.js` to use `Number.parseFloat` instead of `parseFloat` at line 186.","ts":"2026-12-23T02:18:30+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #5","ts":"2026-12-23T02:18:49+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #5: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=5","ts":"2026-12-23T02:20:05+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeB","ts":"2026-12-23T02:20:18+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S7773 in lib/helpers.js: Changed `lib/helpers.js` to use `Number.isNaN` instead of `isNaN` at the reported line.","ts":"2026-12-23T02:20:32+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeQ","ts":"2026-12-23T02:20:44+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"fix already committed on nightshift/javascript-S7773-ZibHOmeQ, not calling Tirion again","ts":"2026-12-23T02:20:44+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #6","ts":"2026-12-23T02:21:03+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #6: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=6","ts":"2026-12-23T02:22:22+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeJ","ts":"2026-12-23T02:22:35+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S7773 in test/formats.js: Changed `test/formats.js` to use `Number.NaN` instead of `NaN` at the flagged line.","ts":"2026-12-23T02:22:52+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #7","ts":"2026-12-23T02:23:10+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"continuing the shift that started at 2026-12-23T02:13:22+05:30","ts":"2026-12-23T02:24:24+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: gh auth status","ts":"2026-12-23T02:24:24+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion found at C:\\Users\\Jayesh\\AppData\\Local\\Programs\\tirion\\tirion.exe","ts":"2026-12-23T02:24:26+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: tirion --version","ts":"2026-12-23T02:24:26+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"preflight: sonar listIssues","ts":"2026-12-23T02:24:27+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"plan already made, reusing it","ts":"2026-12-23T02:24:28+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"skipping 5 finished issues from earlier in this shift","ts":"2026-12-23T02:24:28+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmeP","ts":"2026-12-23T02:24:31+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion declined AaKaz5CpPz3OZibHOmeP: I can’t verify or edit the file because you explicitly prohibited any file reads or shell commands, so I can’t safely determine whether the finding is a false positive or make the smallest correct fix.","ts":"2026-12-23T02:24:40+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S5332-ZibHOmeF","ts":"2026-12-23T02:24:43+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S5332 in test/formats.js: Changed `test/formats.js` to use `https://www.google.com/search` in the URI format test.","ts":"2026-12-23T02:25:02+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #8","ts":"2026-12-23T02:25:21+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #8: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=8","ts":"2026-12-23T02:26:31+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S5332-ZibHOmeG","ts":"2026-12-23T02:26:44+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S5332 in test/formats.js: Changed the URI test to use `https://www.google.com/search` instead of `http://www.google.com/search`.","ts":"2026-12-23T02:27:00+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #9","ts":"2026-12-23T02:27:19+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #9: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=9","ts":"2026-12-23T02:28:30+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"picked up again: AaKaz5ALPz3OZibHOmd9 from step 5 of 7 (sonar_scan), finished steps are not repeated","ts":"2026-12-23T02:28:40+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #3","ts":"2026-12-23T02:28:40+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #3: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=3","ts":"2026-12-23T02:29:50+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"picked up again: AaKaz5B8Pz3OZibHOmeJ from step 5 of 7 (sonar_scan), finished steps are not repeated","ts":"2026-12-23T02:29:59+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #7","ts":"2026-12-23T02:29:59+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #7: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=7","ts":"2026-12-23T02:31:12+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 9/10 issues done, 0h18m elapsed","ts":"2026-12-23T02:31:22+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 9/10 issues done, 0h28m elapsed","ts":"2026-12-23T02:41:22+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 9/10 issues done, 0h38m elapsed","ts":"2026-12-23T02:51:22+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"planned 1 more issues from a fresh wave","ts":"2026-12-23T03:01:27+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"on branch nightshift/javascript-S7773-ZibHOmd8","ts":"2026-12-23T03:01:31+05:30"}
+{"night":"2026-12-23","actor":"fixer","message":"Tirion fixed javascript:S7773 in lib/validator.js: Changed `lib/validator.js` to use `Number.isFinite(instance)` instead of `isFinite(instance)`.","ts":"2026-12-23T03:01:49+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube is analysing PR #10","ts":"2026-12-23T03:02:12+05:30"}
+{"night":"2026-12-23","actor":"verifier","message":"SonarQube quality gate PASSED for PR #10: https://sonarcloud.io/dashboard?id=itjayesh_jsonschema&pullRequest=10","ts":"2026-12-23T03:03:47+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 10/11 issues done, 0h50m elapsed","ts":"2026-12-23T03:03:56+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 10/11 issues done, 1h0m elapsed","ts":"2026-12-23T03:13:56+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 10/11 issues done, 1h10m elapsed","ts":"2026-12-23T03:23:56+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 10/11 issues done, 1h20m elapsed","ts":"2026-12-23T03:33:57+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 10/11 issues done, 1h30m elapsed","ts":"2026-12-23T03:43:57+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 10/11 issues done, 1h40m elapsed","ts":"2026-12-23T03:53:57+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 10/11 issues done, 1h50m elapsed","ts":"2026-12-23T04:03:58+05:30"}
+{"night":"2026-12-23","actor":"crew","message":"on shift, 10/11 issues done, 2h0m elapsed","ts":"2026-12-23T04:13:58+05:30"}

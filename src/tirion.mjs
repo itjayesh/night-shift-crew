@@ -43,7 +43,7 @@ export async function runTirionFix({ issue, targetDir, timeoutSec, promptDir, ti
   const prompt = [
     `you are fixing exactly one SonarQube issue in the repo at ${absTarget};`,
     `rule ${issue.rule}, file ${issue.file}, line ${issue.line}, message ${issue.message};`,
-    'ONLY edit files to fix the one issue: read the file, make the smallest correct change, change nothing else, do not reformat, do not run tests, builds, or any shell command, do NOT commit, do NOT push. If the SonarQube finding looks like a false positive (for example a rule flagging intended behaviour), change nothing and reply starting with NO CHANGE: and one sentence explaining why. Otherwise reply with one line saying what changed.',
+    'You may read any file in the repository and edit files. Do not run tests, builds or other shell commands (the crew\'s verifier runs the 2,700+ tests right after you). Do not commit or push. If the SonarQube finding looks like a false positive (for example a rule flagging intended behaviour), change nothing and reply starting with NO CHANGE: and one sentence explaining why. Otherwise reply with one line saying what changed.',
     '',
   ].join(' ');
   fs.writeFileSync(promptFile, prompt);

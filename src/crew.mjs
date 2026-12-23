@@ -5,7 +5,7 @@ import config from './config.mjs';
 import { createGitHub } from './github.mjs';
 import { createSonar } from './sonar.mjs';
 import { loadLedger, saveLedger, upsertIssue } from './ledger.mjs';
-import { nightId, writeLog } from './log.mjs';
+import { nightId, writeLog, timestampLocal } from './log.mjs';
 import { planNight } from './planner.mjs';
 import { buildReportData, writeMorningReport } from './reporter.mjs';
 import { runBranchScan } from './scan.mjs';
@@ -83,7 +83,7 @@ export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
     night = active.night;
     stateDir = path.join(rootDir, 'state', night);
     shiftFile = shiftFileFor(rootDir, night);
-    log('crew', `continuing the shift that started at ${active.shift.startedAt}`);
+    log('crew', `continuing the shift that started at ${timestampLocal(new Date(active.shift.startedAt))}`);
   }
   fs.mkdirSync(stateDir, { recursive: true });
   const initialShift = readJson(shiftFile, null) || { startedAt: new Date(currentNow()).toISOString(), resumes: 0 };
@@ -157,7 +157,7 @@ export async function runShift({ rootDir, config: cfg = config, deps } = {}) {
 
   const finishedNotice = loadLedger(rootDir, night).filter((x) => ['merged', 'closed', 'failed'].includes(x.status)).length;
   if (finishedNotice) log('crew', `skipping ${finishedNotice} finished issues from earlier in this shift`);
-  const plannedIssues = loadLedger(rootDir, night).filter((issue) => issue.status === 'planned');
+  const plannedIssues = loadLedger(rootDir, night).filter((issue) => ['planned', 'fixing', 'verifying'].includes(issue.status)).sort((a, b) => { const aInterrupted = a.status === 'fixing' || a.status === 'verifying'; const bInterrupted = b.status === 'fixing' || b.status === 'verifying'; return Number(bInterrupted) - Number(aInterrupted); });
   for (const issue of plannedIssues) {
     if (await stopIfNeeded()) return;
     if ((shift.tokens || 0) >= cfg.nightTokenCap) {

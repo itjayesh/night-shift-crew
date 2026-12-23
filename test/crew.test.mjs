@@ -8,12 +8,11 @@ import { safeKey } from '../src/workflow.mjs';
 
 function tempRoot() { return fs.mkdtempSync(path.join(os.tmpdir(), 'night-shift-crew-')); }
 
-function fakeDeps() {
+function fakeDeps(issues = [
+  { key: 'A', rule: 'r:A', type: 'BUG', severity: 'MAJOR', file: 'a.js', line: 1, message: 'a' },
+  { key: 'B', rule: 'r:B', type: 'BUG', severity: 'MINOR', file: 'b.js', line: 2, message: 'b' },
+]) {
   let calls = { tirion: 0, resume: 0 };
-  const issues = [
-    { key: 'A', rule: 'r:A', type: 'BUG', severity: 'MAJOR', file: 'a.js', line: 1, message: 'a' },
-    { key: 'B', rule: 'r:B', type: 'BUG', severity: 'MINOR', file: 'b.js', line: 2, message: 'b' },
-  ];
   const github = {
     async checkoutBase() {}, async pullBase() {}, async ensureBranch() {}, async hasCommitsAhead() { return false; }, async commitAll() { return true; }, async discardChanges() {}, async pushBranch() {}, async findOrCreateDraftPr() { return { number: 1, url: 'u' }; }, async markReady() {}, async squashMerge() {}, async closePr() {},
   };
@@ -29,7 +28,7 @@ function fakeDeps() {
       sonar,
       runAgentFn: async () => ({ content: JSON.stringify({ picked: issues.map((i) => ({ key: i.key, reason: 'x' })), skipped: [] }), usage: { totalTokens: 1 } }),
       runTirionFix: async () => { calls.tirion += 1; return { ok: true, summary: 'done', tokens: 1, usd: 0.1, sessionId: 's' }; },
-    runBranchScan: async () => ({ status: 'OK', url: null, summary: 'scan' }),
+      runBranchScan: async () => ({ status: 'OK', url: null, summary: 'scan' }),
       sleep: async () => {},
       now: (() => { let t = Date.parse('2026-01-01T00:00:00Z'); return () => (t += 1000); })(),
       exec: async () => ({ stdout: '', stderr: '' }),
@@ -52,6 +51,27 @@ test('shift plans, runs issues, writes report, reuses plan, and STOP ends early'
   await runShift({ rootDir, config: { targetDir: rootDir, targetRepo: 'owner/repo', baseBranch: 'main', sonarToken: 'x', sonarTargetProject: 'p', sonarOrg: 'o', omegaModel: 'm', maxIssuesPerNight: 2, nightTokenCap: 100, shiftHours: 0.0001, dryRun: false }, deps: deps2.deps });
   assert.equal(deps2.calls.tirion, 0);
   assert.ok(plan.includes('A'));
+});
+
+test('verifying issue with checkpoint resumes first after restart', async () => {
+  const rootDir = tempRoot();
+  const night = '2026-01-01-night';
+  const stateDir = path.join(rootDir, 'state', night);
+  fs.mkdirSync(path.join(stateDir, 'issues', safeKey('A')), { recursive: true });
+  fs.mkdirSync(path.join(stateDir, 'issues', safeKey('B')), { recursive: true });
+  fs.writeFileSync(path.join(stateDir, 'shift.json'), JSON.stringify({ startedAt: new Date().toISOString(), resumes: 0 }, null, 2));
+  fs.writeFileSync(path.join(stateDir, 'ledger.json'), JSON.stringify([
+    { key: 'B', rule: 'r:B', type: 'BUG', severity: 'MINOR', file: 'b.js', line: 2, message: 'b', status: 'planned' },
+    { key: 'A', rule: 'r:A', type: 'BUG', severity: 'MAJOR', file: 'a.js', line: 1, message: 'a', status: 'verifying' },
+  ], null, 2));
+  fs.writeFileSync(path.join(stateDir, 'issues', safeKey('A'), 'checkpoint.json'), JSON.stringify({ step: 'resume' }, null, 2));
+  const callOrder = [];
+  const deps = fakeDeps([{ key: 'A', rule: 'r:A', type: 'BUG', severity: 'MAJOR', file: 'a.js', line: 1, message: 'a' }, { key: 'B', rule: 'r:B', type: 'BUG', severity: 'MINOR', file: 'b.js', line: 2, message: 'b' }]);
+  deps.deps.runTirionFix = async ({ issue }) => { callOrder.push(issue.key); deps.calls.tirion += 1; return { ok: true, summary: 'done', tokens: 1, usd: 0.1, sessionId: 's' }; };
+  await runShift({ rootDir, config: { targetDir: rootDir, targetRepo: 'owner/repo', baseBranch: 'main', sonarToken: 'x', sonarTargetProject: 'p', sonarOrg: 'o', omegaModel: 'm', maxIssuesPerNight: 1, nightTokenCap: 100, shiftHours: 0.000001, dryRun: false }, deps: deps.deps });
+  assert.deepEqual(callOrder, ['A']);
+  const shift = JSON.parse(fs.readFileSync(path.join(stateDir, 'shift.json'), 'utf8'));
+  assert.equal(shift.resumes, 1);
 });
 
 test('safeKey is shared', () => {

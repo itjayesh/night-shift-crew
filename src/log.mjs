@@ -6,7 +6,7 @@ export function nightId(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function timestamp(date = new Date()) {
+export function timestampLocal(date = new Date()) {
   const offsetMin = -date.getTimezoneOffset();
   const sign = offsetMin >= 0 ? '+' : '-';
   const abs = Math.abs(offsetMin);
@@ -19,8 +19,8 @@ export function writeLog(rootDir, event) {
   const night = event.night ?? nightId();
   const runsDir = path.join(rootDir, 'runs');
   fs.mkdirSync(runsDir, { recursive: true });
-  fs.appendFileSync(path.join(runsDir, `${night}.jsonl`), `${JSON.stringify({ ...event, ts: timestamp(new Date()) })}\n`);
+  fs.appendFileSync(path.join(runsDir, `${night}.jsonl`), `${JSON.stringify({ ...event, ts: timestampLocal(new Date()) })}\n`);
   const who = String(event.actor ?? '').padEnd(9).slice(0, 9);
   const msg = String(event.message ?? '');
-  fs.appendFileSync(path.join(runsDir, `${night}.log`), `${timestamp(new Date())}  ${who} ${msg}\n`);
+  fs.appendFileSync(path.join(runsDir, `${night}.log`), `${timestampLocal(new Date())}  ${who} ${msg}\n`);
 }
