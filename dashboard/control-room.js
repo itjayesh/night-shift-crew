@@ -73,6 +73,36 @@ function fmtClock(iso) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+function trimMessage(text, max = 80) {
+  const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'Waiting for tonight\'s shift';
+  return clean.length > max ? `${clean.slice(0, Math.max(0, max - 1)).trimEnd()}…` : clean;
+}
+
+function latestActorMessages(log = []) {
+  const latest = {};
+  for (const item of log) {
+    if (!item?.actor || latest[item.actor]) continue;
+    latest[item.actor] = item.message || '';
+  }
+  return latest;
+}
+
+function latestDecision(ledger = []) {
+  return [...ledger].reverse().find((item) => item?.status === 'merged' || (item?.status === 'closed' && /^SonarQube quality gate failed/i.test(item.reason || ''))) || null;
+}
+
+function elapsedInfo(shift = {}) {
+  const startedAt = shift?.startedAt ? new Date(shift.startedAt).getTime() : NaN;
+  const finishedAt = shift?.finishedAt ? new Date(shift.finishedAt).getTime() : NaN;
+  if (!Number.isFinite(startedAt)) return { onShift: false, elapsedSec: 0 };
+  const end = Number.isFinite(finishedAt) ? finishedAt : Date.now();
+  return {
+    onShift: !Number.isFinite(finishedAt),
+    elapsedSec: Math.max(0, Math.floor((end - startedAt) / 1000)),
+  };
+}
+
 function pct(value, total) {
   if (!total) return '0%';
   return `${((value / total) * 100).toFixed(1)}%`;
@@ -105,13 +135,14 @@ function renderStats(data) {
 function crewState(data) {
   const current = data.current;
   const hasMerged = data.counts.merged > 0;
+  const messages = latestActorMessages(state.log);
   return [
     {
       name: 'Planner',
       tone: current ? 'done' : 'idle',
       state: current ? 'Done' : 'Idle',
       job: 'Reads SonarQube issues, picks tonight\'s list',
-      task: `${data.ledger.length ? `Picked ${data.ledger.length} issues from ${data.baseBranch}` : 'Waiting for tonight\'s shift'}`,
+      task: messages.planner ? trimMessage(messages.planner) : `${data.ledger.length ? `Picked ${data.ledger.length} issues from ${data.baseBranch}` : 'Waiting for tonight\'s shift'}`,
       icon: '<svg viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v14H5V6a2 2 0 0 1 2-2Z"/><path d="M9 2v4M15 2v4M8 10h8M8 14h8M8 18h5"/></svg>'
     },
     {
@@ -119,7 +150,7 @@ function crewState(data) {
       tone: current?.status === 'fixing' ? 'working' : hasMerged ? 'done' : 'idle',
       state: current?.status === 'fixing' ? 'Working' : hasMerged ? 'Done' : 'Idle',
       job: 'Writes the fix on a branch',
-      task: current ? `${current.status === 'fixing' ? 'Fixing' : 'Last touch'} ${current.rule || current.key} · ${current.file || 'repo files'}` : 'Waiting for tonight\'s shift',
+      task: messages.fixer ? trimMessage(messages.fixer) : current ? `${current.status === 'fixing' ? 'Fixing' : 'Last touch'} ${current.rule || current.key} · ${current.file || 'repo files'}` : 'Waiting for tonight\'s shift',
       icon: '<svg viewBox="0 0 24 24"><path d="m14 7 3-3 3 3-3 3"/><path d="M11 10 4 17v3h3l7-7"/><path d="m13 8 3 3"/></svg>'
     },
     {
@@ -127,7 +158,7 @@ function crewState(data) {
       tone: current?.status === 'verifying' ? 'working' : current ? 'waiting' : 'idle',
       state: current?.status === 'verifying' ? 'Working' : current ? 'Waiting' : 'Idle',
       job: 'Runs tests + SonarQube quality gate',
-      task: data.gate ? `${data.gate.status === 'OK' ? 'Latest gate passed' : 'Latest gate failed'} · ${data.gate.conditions?.[0]?.metricKey || 'awaiting details'}` : 'Queued for the next PR',
+      task: messages.verifier ? trimMessage(messages.verifier) : data.gate ? `${data.gate.status === 'OK' ? 'Latest gate passed' : 'Latest gate failed'} · ${data.gate.conditions?.[0]?.metricKey || 'awaiting details'}` : 'Queued for the next PR',
       icon: '<svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 5 3.4 8.7 7 9 3.6-.3 7-4 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>'
     },
     {
@@ -135,7 +166,7 @@ function crewState(data) {
       tone: !data.shift.onShift && hasMerged ? 'done' : current ? 'waiting' : 'idle',
       state: !data.shift.onShift && hasMerged ? 'Done' : current ? 'Waiting' : 'Idle',
       job: 'Writes the morning report',
-      task: data.shift.onShift ? 'Standing by for a finished shift' : 'Clocked out with the final report',
+      task: trimMessage(messages.crew || messages.reporter || (data.shift.onShift ? 'Standing by for a finished shift' : 'Clocked out with the final report')),
       icon: '<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v6h5"/><path d="M10 13h6M10 17h6"/></svg>'
     },
   ];
@@ -245,9 +276,8 @@ function logClass(item) {
 
 function renderLog(log) {
   const root = $('log');
-  const shouldStick = state.logPinnedBottom;
   clear(root);
-  for (const item of log) {
+  for (const item of log.slice(0, 60)) {
     const article = el('article', `log-row ${logClass(item)}`.trim());
     article.append(el('div', 'log-time mono', fmtClock(item.ts)));
     article.append(el('div', `actor-tag ${actorTone[item.actor] || 'crew'} mono`, item.actor || 'crew'));
@@ -257,7 +287,7 @@ function renderLog(log) {
     article.append(wrap);
     root.append(article);
   }
-  if (shouldStick) root.scrollTop = root.scrollHeight;
+  root.scrollTop = 0;
 }
 
 function checkpointDots(data) {
@@ -283,12 +313,15 @@ function renderCrash(data) {
 }
 
 function renderGate(data) {
-  const tone = data.gate?.status === 'OK' ? 'good' : data.gate?.status ? 'bad' : 'idle';
+  const fallback = latestDecision(data.ledger);
+  const gate = data.gate || (fallback?.status === 'merged' ? { status: 'OK' } : fallback?.status === 'closed' ? { status: 'ERROR' } : null);
+  const tone = gate?.status === 'OK' ? 'good' : gate?.status ? 'bad' : 'idle';
   const project = data.sonarProject ? `https://sonarcloud.io/project/overview?id=${encodeURIComponent(data.sonarProject)}` : null;
+  const prLink = fallback?.pr ? `https://github.com/${data.repo}/pull/${fallback.pr}` : null;
   const root = clear($('gate'));
   const topline = el('div', 'gate-topline');
   const labelWrap = el('div');
-  const status = data.gate?.status === 'OK' ? 'PASSED' : data.gate?.status === 'ERROR' ? 'FAILED' : 'WAITING';
+  const status = gate?.status === 'OK' ? 'PASSED' : gate?.status === 'ERROR' ? 'FAILED' : 'WAITING';
   labelWrap.append(el('p', 'gate-label', status), el('p', 'gate-caption', 'SonarQube automated verification'));
   topline.append(labelWrap, el('div', `gate-badge ${tone}`, status));
   const conditions = el('div', 'gate-conditions');
@@ -298,6 +331,17 @@ function renderGate(data) {
       row.append(el('span', '', condition.metricKey), el('span', 'mono', `${condition.actual} / ${condition.threshold}`));
       conditions.append(row);
     }
+  } else if (fallback?.status === 'merged') {
+    conditions.append(el('p', 'muted-copy', 'Most recent decided PR passed the gate.'));
+    if (fallback.pr) {
+      const link = el('a', 'sonar-link mono', `Merged in PR #${fallback.pr}`);
+      link.setAttribute('href', safeHref(prLink));
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', 'noreferrer');
+      conditions.append(link);
+    }
+  } else if (fallback?.status === 'closed') {
+    conditions.append(el('p', 'muted-copy', trimMessage(fallback.reason, 120)));
   } else {
     conditions.append(el('p', 'muted-copy', 'Waiting for the latest PR gate result.'));
   }
@@ -330,13 +374,15 @@ function showDashboard() {
 }
 
 function applyHeader(data) {
-  $('repo-chip').textContent = data.repo ? `${data.repo} · ${data.baseBranch}` : 'Waiting for tonight\'s shift';
+  $('repo-chip').textContent = data.night ? `${data.repo || 'unknown repo'} · night ${data.night}` : 'Waiting for tonight\'s shift';
   $('preview-banner').hidden = !data.preview;
   const pill = $('shift-pill');
-  pill.className = `shift-pill ${data.shift?.onShift ? 'on' : 'off'}`;
-  pill.querySelector('.shift-label').textContent = data.shift?.onShift ? 'ON SHIFT' : 'OFF SHIFT';
-  $('elapsed-time').textContent = `· ${fmtElapsed(data.shift?.elapsedSec || 0)}`;
+  const elapsed = elapsedInfo(data.shift);
+  pill.className = `shift-pill ${elapsed.onShift ? 'on' : 'off'}`;
+  pill.querySelector('.shift-label').textContent = elapsed.onShift ? 'ON SHIFT' : 'OFF SHIFT';
+  $('elapsed-time').textContent = fmtElapsed(elapsed.elapsedSec);
   $('checkpoint-note').textContent = `checkpoint saved ${fmtAgo(data.lastCheckpoint?.at)}`;
+  data.shift = { ...(data.shift || {}), ...elapsed };
 }
 
 function startTickers() {
@@ -344,8 +390,12 @@ function startTickers() {
   clearInterval(state.checkpointTimer);
   state.elapsedTimer = setInterval(() => {
     if (!state.data?.shift) return;
-    if (state.data.shift.onShift) state.data.shift.elapsedSec += 1;
-    $('elapsed-time').textContent = fmtElapsed(state.data.shift.elapsedSec || 0);
+    const elapsed = elapsedInfo(state.data.shift);
+    state.data.shift = { ...state.data.shift, ...elapsed };
+    const pill = $('shift-pill');
+    pill.className = `shift-pill ${elapsed.onShift ? 'on' : 'off'}`;
+    pill.querySelector('.shift-label').textContent = elapsed.onShift ? 'ON SHIFT' : 'OFF SHIFT';
+    $('elapsed-time').textContent = fmtElapsed(elapsed.elapsedSec);
   }, 1000);
   state.checkpointTimer = setInterval(() => {
     if (!state.data) return;
@@ -360,7 +410,7 @@ async function refresh() {
     return;
   }
   const data = await stateRes.json();
-  const log = logRes.ok ? await logRes.json() : [];
+  const log = (logRes.ok ? await logRes.json() : []).slice().reverse();
   state.data = data;
   state.log = log;
   showDashboard();

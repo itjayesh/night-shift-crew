@@ -181,6 +181,41 @@ function fmtDate(iso) {
   return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso));
 }
 
+function firstMeaningfulLine(text) {
+  const lines = String(text ?? '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const picked = lines.find((line) => !/^(at\s+|Error:|AssertionError|Caused by:|\.{3}|\^)/.test(line)) || lines[0] || 'no reason recorded';
+  return picked.length > 120 ? `${picked.slice(0, 119).trimEnd()}…` : picked;
+}
+
+function issueLabel(item) {
+  if (!item) return 'Unknown issue';
+  if (item.rule && item.file) return `${item.rule} in ${item.file}${item.line ? `:${item.line}` : ''}`;
+  return item.key || 'Unknown issue';
+}
+
+function buildReportMarkdown(data) {
+  const ledger = Array.isArray(data.ledger) ? data.ledger : [];
+  const wentWrong = ledger.filter((item) => item.status === 'closed' || item.status === 'failed');
+  const merged = ledger.filter((item) => item.status === 'merged');
+  const numbers = [
+    `- Debt minutes burned: ${data.debtMinutesBurned ?? 0} (from ${data.debtBefore ?? 0} to ${data.debtAfter ?? 0})`,
+    `- Crashes survived: ${data.crashesSurvived ?? 0}`,
+    `- Tokens: ${data.tokens ?? 0}`,
+    `- Cost: $${Number(data.usd ?? data.costUsd ?? 0).toFixed(2)}`,
+  ];
+  return [
+    '## What went wrong',
+    ...(wentWrong.length ? wentWrong.map((item) => `- ${issueLabel(item)} — ${firstMeaningfulLine(item.reason)}`) : ['- Nothing went wrong.']),
+    '',
+    '## Merged, and safe to keep',
+    ...(merged.length ? merged.map((item) => `- ${issueLabel(item)}: ${item.message || 'fixed'}${item.pr ? ` (https://github.com/${data.repo}/pull/${item.pr})` : ''}`) : ['- None.']),
+    '',
+    '## The night in numbers',
+    ...numbers,
+    '',
+  ].join('\n');
+}
+
 function showEmpty(preview = false) {
   previewBanner.hidden = !preview;
   content.hidden = true;
@@ -209,19 +244,27 @@ async function load() {
   dateLine.textContent = `${fmtDate(data.startedAt)} · shift ${fmtWindow(data.startedAt)} → ${fmtWindow(data.finishedAt)}`;
   headline.textContent = data.summary || 'The crew made progress overnight.';
   clear(stats);
+  const merged = data.merged ?? data.counts?.merged ?? 0;
+  const closed = data.closed ?? data.counts?.closed ?? 0;
+  const failed = data.failed ?? data.counts?.failed ?? 0;
+  const skipped = data.skipped ?? data.counts?.skipped ?? 0;
+  const crashesSurvived = data.crashesSurvived ?? data.counts?.crashesSurvived ?? 0;
+  const debtMinutesBurned = data.debtMinutesBurned ?? 0;
   [
-    ['Merged', data.counts?.merged ?? 0, 'green'],
-    ['Rejected', data.counts?.rejected ?? 0, 'coral'],
-    ['Skipped', data.counts?.skipped ?? 0, 'muted'],
-    ['Crashes survived', data.counts?.crashesSurvived ?? 0, 'amber'],
-    ['Cost', `$${Number(data.costUsd ?? 0).toFixed(2)}`, 'blue'],
+    ['Merged', merged, 'green'],
+    ['Rejected', closed + failed, 'coral'],
+    ['Skipped', skipped, 'muted'],
+    ['Crashes survived', crashesSurvived, 'amber'],
+    ['Debt burned', `${debtMinutesBurned} min`, 'violet'],
+    ['Cost', `$${Number(data.usd ?? data.costUsd ?? 0).toFixed(2)}`, 'blue'],
   ].forEach(([label, value, tone]) => {
     const article = el('article', `panel report-stat tone-${tone}`);
     article.append(el('p', 'report-stat-label', label), el('p', 'report-stat-value', String(value)));
     stats.append(article);
   });
-  clear(root).append(...renderSections(data.markdown || ''));
-  const paragraphs = (data.markdown || '').trim().split(/\r?\n\r?\n/);
+  const markdown = data.markdown || buildReportMarkdown(data);
+  clear(root).append(...renderSections(markdown));
+  const paragraphs = markdown.trim().split(/\r?\n\r?\n/);
   const closing = paragraphs.at(-1) || '';
   const closingNode = el('p', 'report-closing');
   appendInline(closingNode, closing.replace(/^\*/, '').replace(/\*$/, ''));

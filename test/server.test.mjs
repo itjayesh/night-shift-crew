@@ -38,19 +38,19 @@ test('dashboard server exposes the current night and keeps paths fenced', async 
   fs.writeFileSync(path.join(root, 'dashboard', 'control-room.js'), 'console.log("room")');
   writeJson(path.join(root, 'state', night, 'ledger.json'), [
     { key: 'S1854', rule: 'javascript:S1854', file: 'src/a.js', line: 1, message: 'fix', status: 'verifying', branch: 'b', pr: 18, gate: { status: 'OK', conditions: [{ metricKey: 'coverage', actual: '81.4', threshold: '80' }] }, startedAt: '2026-12-22T23:00:00.000Z' },
-    { key: 'S100', status: 'merged' },
-    { key: 'S200', status: 'closed' },
+    { key: 'S100', rule: 'javascript:S100', file: 'src/b.js', line: 4, message: 'done', status: 'merged', pr: 21 },
+    { key: 'S200', rule: 'javascript:S200', file: 'src/c.js', line: 8, reason: 'SonarQube quality gate failed\nAssertionError: boom', status: 'closed' },
     { key: 'S300', status: 'skipped' },
     { key: 'S400', status: 'failed' },
   ]);
-  writeJson(path.join(root, 'state', night, 'shift.json'), { startedAt: '2026-12-22T23:00:00.000Z', resumes: 2, tokens: 42, usd: 0.41, sonarProject: 'preview-project' });
+  writeJson(path.join(root, 'state', night, 'shift.json'), { startedAt: '2026-12-22T23:00:00.000Z', finishedAt: '2026-12-23T05:12:00.000Z', resumes: 2, tokens: 42, usd: 0.41, sonarProject: 'preview-project', repo: 'itjayesh/jsonschema' });
   fs.writeFileSync(path.join(root, 'state', night, 'issues', 'S1854', 'checkpoints.jsonl'), `${JSON.stringify({ phase: 'fix', superstep: 27 })}\n`);
   fs.writeFileSync(path.join(root, 'runs', `${night}.jsonl`), [
     JSON.stringify({ night, actor: 'planner', message: 'picked 14 issues', ts: '2026-12-22T23:14:05+05:30' }),
     JSON.stringify({ night, actor: 'fixer', message: 'picked up again: S1854 from step 3 of 5 (open_pr), finished steps are not repeated', ts: '2026-12-22T23:13:00+05:30' }),
     JSON.stringify({ night, actor: 'verifier', message: 'quality gate PASSED', ts: '2026-12-22T23:20:00+05:30' }),
   ].join('\n') + '\n');
-  writeJson(path.join(root, 'reports', `${night}.json`), { night, startedAt: '2026-12-22T23:00:00.000Z', finishedAt: '2026-12-23T05:12:00.000Z', counts: { merged: 1, rejected: 1, skipped: 1, crashesSurvived: 1 }, costUsd: 0.41, summary: 'night summary' });
+  writeJson(path.join(root, 'reports', `${night}.json`), { night, startedAt: '2026-12-22T23:00:00.000Z', finishedAt: '2026-12-23T05:12:00.000Z', merged: 1, closed: 1, skipped: 1, failed: 1, crashesSurvived: 1, debtBefore: 12, debtAfter: 5, debtMinutesBurned: 7, tokens: 42, usd: 0.41, summary: 'night summary', ledger: [{ key: 'S200', rule: 'javascript:S200', file: 'src/c.js', line: 8, reason: 'tests failed after the fix\n at stack', status: 'failed' }] });
   fs.writeFileSync(path.join(root, 'reports', `${night}.md`), '# report');
 
   const server = createServer({ rootDir: root });
