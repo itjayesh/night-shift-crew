@@ -26,7 +26,7 @@ function fakeDeps(overrides = {}) {
     async findOrCreateDraftPr() { calls.pr += 1; return { number: 7, url: 'https://example.test/pr/7' }; },
     async markReady() { calls.ready += 1; },
     async squashMerge() { calls.merge += 1; },
-    async closePr() { calls.close += 1; },
+    async closePr(pr, reason) { calls.close += 1; calls.closeArgs = { pr, reason }; },
   };
   const sonar = { async prGate() { return overrides.gate; } };
   const runSonarScan = async () => { calls.scan += 1; return overrides.scan ?? { status: 'OK', url: 'https://example.test/pr/7', summary: 'gate passed' }; };
@@ -76,7 +76,7 @@ test('no change from Tirion ends skipped and opens no PR', async () => {
   assert.equal(calls.merge, 0);
 });
 
-test('scan PASSED merges, scan FAILED closes with gate detail, and SCAN_FAILED closes with scan detail', async () => {
+test('scan PASSED merges, GATE_FAILED closes with quality gate reason, and SCAN_FAILED closes with scan detail', async () => {
   const rootDir = tempRoot();
   const passed = fakeDeps({ scan: { status: 'OK', url: 'https://example.test/pr/7', summary: 'scan ok' }, gate: { status: 'OK', conditions: [], url: 'https://example.test/pr/7' } });
   const passedResult = await runIssue({ issue: baseIssue(), night: 'night-4', rootDir, deps: passed.deps });
@@ -88,10 +88,16 @@ test('scan PASSED merges, scan FAILED closes with gate detail, and SCAN_FAILED c
   assert.equal(passed.calls.logs.every((entry) => !String(entry.message).includes('SONAR_TOKEN')), true);
 
   const failedRoot = tempRoot();
-  const failed = fakeDeps({ scan: { status: 'SCAN_FAILED', url: 'https://example.test/pr/7', summary: 'scan failed' }, gate: { status: 'ERROR', conditions: [{ metricKey: 'coverage', actual: '40', threshold: '80' }], url: 'https://example.test/pr/7' } });
+  const failed = fakeDeps({ scan: { status: 'GATE_FAILED', url: 'https://example.test/pr/7', summary: 'QUALITY GATE STATUS: FAILED' }, gate: { status: 'ERROR', conditions: [{ metricKey: 'new_security_rating', actual: '4', threshold: '1' }, { metricKey: 'new_maintainability_rating', actual: '2', threshold: '1' }], url: 'https://example.test/pr/7' } });
   const failedResult = await runIssue({ issue: baseIssue(), night: 'night-5', rootDir: failedRoot, deps: failed.deps });
   assert.equal(failedResult.status, 'closed');
-  assert.match(failedResult.reason, /SonarQube scan did not complete:/);
+  assert.match(failedResult.reason, /^SonarQube quality gate failed/);
+  assert.match(failedResult.reason, /new_security_rating/);
+  assert.match(failedResult.reason, /new_maintainability_rating/);
+  assert.equal(failed.calls.merge, 0);
+  assert.equal(failed.calls.ready, 0);
+  assert.equal(failed.calls.close, 1);
+  assert.match(failed.calls.closeArgs.reason, /^Closing because SonarQube quality gate failed/);
 
   const detailRoot = tempRoot();
   const detail = fakeDeps({ scan: { status: 'ERROR', url: 'https://example.test/pr/7', summary: 'scan errored' }, gate: { status: 'ERROR', conditions: [{ metricKey: 'coverage', actual: '40', threshold: '80' }], url: 'https://example.test/pr/7' } });

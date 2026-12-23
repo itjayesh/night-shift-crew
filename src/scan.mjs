@@ -37,13 +37,13 @@ export async function runSonarScan({ targetDir, branch, pr, baseBranch, config, 
     const output = `${result?.stdout || ''}${result?.stderr || ''}`;
     const gateMatch = output.match(qualityGateRe);
     const urlMatch = output.match(dashboardUrlRe);
-    const status = gateMatch?.[1]?.toUpperCase() === 'PASSED' ? 'OK' : gateMatch?.[1]?.toUpperCase() === 'FAILED' ? 'SCAN_FAILED' : 'ERROR';
+    const status = gateMatch?.[1]?.toUpperCase() === 'PASSED' ? 'OK' : gateMatch?.[1]?.toUpperCase() === 'FAILED' ? 'GATE_FAILED' : 'ERROR';
     return { status, url: urlMatch?.[1] || null, summary: lastLines(output, token) };
   } catch (error) {
     const output = `${error?.stdout || ''}${error?.stderr || ''}`;
     const gateMatch = output.match(qualityGateRe);
     const urlMatch = output.match(dashboardUrlRe);
-    const status = gateMatch?.[1]?.toUpperCase() === 'FAILED' ? 'SCAN_FAILED' : 'ERROR';
+    const status = gateMatch?.[1]?.toUpperCase() === 'FAILED' ? 'GATE_FAILED' : 'ERROR';
     return { status, url: urlMatch?.[1] || null, summary: lastLines(output, token) };
   } finally {
     fs.rmSync(path.join(targetDir, '.scannerwork'), { recursive: true, force: true });

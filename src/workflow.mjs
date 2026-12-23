@@ -155,8 +155,9 @@ export function createTools({ issue, github, sonar, runTirionFix, runTests, runS
         if (!prNumber || !didChange || !testsPassed) return { status: 'SKIPPED', url: null, summary: 'no PR to scan' };
         log('verifier', `SonarQube is analysing PR #${prNumber}`);
         const scan = await (runSonarScanFn ?? runSonarScan)({ targetDir: config.targetDir, branch, pr: prNumber, baseBranch: config.baseBranch, config });
-        const statusWord = scan.status === 'OK' ? 'PASSED' : scan.status === 'SCAN_FAILED' ? 'FAILED' : 'ERROR';
+        const statusWord = scan.status === 'OK' ? 'PASSED' : scan.status === 'GATE_FAILED' ? 'FAILED' : scan.status === 'SCAN_FAILED' ? 'FAILED' : 'ERROR';
         log('verifier', `SonarQube quality gate ${statusWord} for PR #${prNumber}: ${scan.url || 'no url'}`);
+        if (scan.status === 'GATE_FAILED') return { status: 'GATE_FAILED', detail: scan.summary || scan.url || 'quality gate failed', url: scan.url || null };
         if (scan.status === 'SCAN_FAILED') return { status: 'SCAN_FAILED', detail: scan.summary || scan.url || 'scan failed', url: scan.url || null };
         if (scan.status === 'ERROR') return { status: 'ERROR', detail: scan.summary || scan.url || 'scan error', url: scan.url || null };
         return { status: 'OK', detail: scan.summary || scan.url || 'scan passed', url: scan.url || null };
@@ -213,6 +214,12 @@ export function createTools({ issue, github, sonar, runTirionFix, runTests, runS
         if (isTrue(declined)) return { outcome: 'skipped', reason: `Tirion declined: ${tirionReason || tirionSummary || 'no reason given'}` };
         if (!isTrue(changed)) return { outcome: 'skipped', reason: `Tirion made no usable change${tirionSummary ? `: ${tirionSummary}` : ''}` };
         if (testPassed === false || testPassed === 'false') return { outcome: 'closed', reason: `tests failed after the fix: ${firstLines(testSummary, 3)}` };
+        if (scanStatus === 'GATE_FAILED') {
+          const failedMetrics = Array.from(new Set([...(String(gateDetail || '').match(/new_[a-z0-9_]+/gi) || []), ...(String(scanDetail || '').match(/new_[a-z0-9_]+/gi) || [])]));
+          const reason = `SonarQube quality gate failed${failedMetrics.length ? `: ${failedMetrics.join(', ')}` : ''}`;
+          if (prNumber) await github.closePr(prNumber, `Closing because ${reason}`);
+          return { outcome: 'closed', reason };
+        }
         if (scanStatus === 'SCAN_FAILED') { if (prNumber) await github.closePr(prNumber, `Closing because the SonarQube scan did not complete: ${scanDetail}`); return { outcome: 'closed', reason: `SonarQube scan did not complete: ${scanDetail}` }; }
         if (scanStatus === 'ERROR') { if (prNumber) await github.closePr(prNumber, `Closing because the SonarQube scan did not complete: ${scanDetail}`); return { outcome: 'closed', reason: `SonarQube scan did not complete: ${scanDetail}` }; }
         if (gateStatus === 'SKIPPED') return { outcome: 'skipped', reason: gateDetail };
