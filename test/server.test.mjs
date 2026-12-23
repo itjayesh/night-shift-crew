@@ -64,6 +64,7 @@ test('dashboard server exposes the current night and keeps paths fenced', async 
   assert.equal(data.counts.skipped, 1);
   assert.equal(data.counts.failed, 1);
   assert.equal(data.current.status, 'verifying');
+  assert.equal(data.repo, 'itjayesh/jsonschema');
   assert.equal(data.sonarProject, 'preview-project');
 
   const log = JSON.parse((await request(port, '/api/log?n=2')).body);
@@ -97,6 +98,7 @@ test('preview mode serves fixture data', async () => {
   assert.equal(state.counts.merged, 4);
   assert.equal(state.counts.closed, 2);
   assert.equal(state.current.key, 'S905');
+  assert.equal(state.repo, 'itjayesh/jsonschema');
   assert.equal(state.sonarProject, 'itjayesh_target-repo');
 
   const report = JSON.parse((await request(port, '/api/report')).body);

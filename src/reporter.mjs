@@ -14,6 +14,21 @@ function prLink(repo, n) {
   return repo && n ? `https://github.com/${repo}/pull/${n}` : '';
 }
 
+function cleanReason(reason) {
+  return String(reason || 'no reason recorded')
+    .split(/\r?\n/, 1)[0]
+    .replace(/\s+at\s.*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+function issueLine(item, repo, includeLine = false) {
+  const location = `${item.rule} in ${item.file}${includeLine && item.line ? `:${item.line}` : ''}`;
+  const suffix = item.pr ? ` (${prLink(repo, item.pr)})` : '';
+  return `${location}: ${cleanReason(item.reason)}${suffix}`;
+}
+
 export function buildReportData({ ledger = [], night, startedAt, finishedAt, debtBefore = 0, debtAfter = 0, tokens = 0, usd = 0, resumes = 0 }) {
   const counts = { merged: 0, closed: 0, skipped: 0, failed: 0 };
   for (const issue of ledger) counts[issue.status] = (counts[issue.status] || 0) + 1;
@@ -60,12 +75,11 @@ function template(data, repo) {
   const merged = data.ledger.filter((item) => item.status === 'merged');
   const plannerSkipped = (data.planSkipped || []).slice(0, 10);
   const more = Math.max(0, (data.planSkipped || []).length - plannerSkipped.length);
-  const needsHuman = plannerSkipped.map((i) => `- ${i.rule} in ${i.file}:${i.line} — ${i.reason || 'no reason recorded'}`);
-  if (more) needsHuman.push(`- and ${more} more`);
+  const needsHuman = plannerSkipped.map((item) => `- ${issueLine(item, repo, true)}`);
   return [
     '# Good morning. Here is what the night shift did.',
     `We merged ${data.merged}, closed ${data.closed}, skipped ${data.skipped}, and failed ${data.failed} issues last night.`,
-    heading('What went wrong', wentWrong.length ? wentWrong.map((i) => `- ${i.key}: ${i.reason || 'no reason recorded'}`) : ['- Nothing went wrong.']),
+    heading('What went wrong', wentWrong.length ? wentWrong.map((item) => `- ${issueLine(item, repo)}`) : ['- Nothing went wrong.']),
     heading('Merged, and safe to keep', merged.length ? merged.map((i) => `- ${i.rule} in ${i.file}: ${i.message || 'fixed'}${i.pr ? ` (${prLink(repo, i.pr)})` : ''}`) : ['- None.']),
     heading('Needs a human', needsHuman.length ? [...needsHuman, ...(more ? [`- and ${more} more`] : [])] : ['- None.']),
     heading('The night in numbers', [`- Debt minutes burned: ${data.debtMinutesBurned} (from ${data.debtBefore || 0} to ${data.debtAfter || 0})`, `- Crashes survived: ${data.crashesSurvived}`, `- Tokens: ${data.tokens}`, `- Cost: $${Number(data.usd).toFixed(2)}`]),

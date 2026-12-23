@@ -118,7 +118,7 @@ export function createServer({ rootDir = process.cwd(), preview = false } = {}) 
       const shift = shiftFromLedger(dataDir, night, ledger, { preview });
       return send(res, 200, {
         night,
-        repo: shiftMeta.repo || null,
+        repo: config.targetRepo || shiftMeta.repo || ledger.find((item) => item.repo)?.repo || null,
         baseBranch: shiftMeta.baseBranch || 'main',
         shift,
         counts: countByStatus(ledger),
