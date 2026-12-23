@@ -59,18 +59,33 @@ test('verifying issue with checkpoint resumes first after restart', async () => 
   const stateDir = path.join(rootDir, 'state', night);
   fs.mkdirSync(path.join(stateDir, 'issues', safeKey('A')), { recursive: true });
   fs.mkdirSync(path.join(stateDir, 'issues', safeKey('B')), { recursive: true });
-  fs.writeFileSync(path.join(stateDir, 'shift.json'), JSON.stringify({ startedAt: new Date().toISOString(), resumes: 0 }, null, 2));
+  fs.writeFileSync(path.join(stateDir, 'shift.json'), JSON.stringify({ startedAt: '2026-01-01T00:00:00.000Z', resumes: 0 }, null, 2));
   fs.writeFileSync(path.join(stateDir, 'ledger.json'), JSON.stringify([
     { key: 'B', rule: 'r:B', type: 'BUG', severity: 'MINOR', file: 'b.js', line: 2, message: 'b', status: 'planned' },
     { key: 'A', rule: 'r:A', type: 'BUG', severity: 'MAJOR', file: 'a.js', line: 1, message: 'a', status: 'verifying' },
   ], null, 2));
-  fs.writeFileSync(path.join(stateDir, 'issues', safeKey('A'), 'checkpoint.json'), JSON.stringify({ step: 'resume' }, null, 2));
+  fs.writeFileSync(path.join(stateDir, 'issues', safeKey('A'), 'checkpoint.json'), JSON.stringify({ workflowRunId: 'resume-a', checkpoint: { id: 'cp-a', phase: 'running', superstep: 1, completedNodeIds: ['prepare_branch'], scheduledNodeIds: ['tirion_fix'], matchedEdgeIds: [], nextNodeIds: ['tirion_fix'], state: { input: { issueKey: 'A' }, nodeOutputs: [], shared: {}, commandPayloads: [], sendInstances: {}, matchedEdges: [] }, graphFingerprint: '1b8de5a932bd9c0550ac2f9ed81ceadadd9cbaeca3fa73c80a403b00d68487b6' } }, null, 2));
   const callOrder = [];
   const deps = fakeDeps([{ key: 'A', rule: 'r:A', type: 'BUG', severity: 'MAJOR', file: 'a.js', line: 1, message: 'a' }, { key: 'B', rule: 'r:B', type: 'BUG', severity: 'MINOR', file: 'b.js', line: 2, message: 'b' }]);
+  const times = [
+    Date.parse('2026-01-01T00:00:00.000Z'),
+    Date.parse('2026-01-01T00:00:01.000Z'),
+    Date.parse('2026-01-01T00:00:02.000Z'),
+    Date.parse('2026-01-01T00:00:03.000Z'),
+    Date.parse('2026-01-01T00:00:04.000Z'),
+    Date.parse('2026-01-01T01:05:00.000Z'),
+    Date.parse('2026-01-01T01:05:01.000Z'),
+  ];
+  let index = 0;
+  deps.deps.now = () => times[Math.min(index++, times.length - 1)];
+  deps.deps.sleep = async () => {};
   deps.deps.runTirionFix = async ({ issue }) => { callOrder.push(issue.key); deps.calls.tirion += 1; return { ok: true, summary: 'done', tokens: 1, usd: 0.1, sessionId: 's' }; };
-  await runShift({ rootDir, config: { targetDir: rootDir, targetRepo: 'owner/repo', baseBranch: 'main', sonarToken: 'x', sonarTargetProject: 'p', sonarOrg: 'o', omegaModel: 'm', maxIssuesPerNight: 1, nightTokenCap: 100, shiftHours: 0.000001, dryRun: false }, deps: deps.deps });
-  assert.deepEqual(callOrder, ['A']);
+  deps.deps.runTests = async () => ({ passed: false, summary: 'nothing to test' });
+  await runShift({ rootDir, config: { targetDir: rootDir, targetRepo: 'owner/repo', baseBranch: 'main', sonarToken: 'x', sonarTargetProject: 'p', sonarOrg: 'o', omegaModel: 'm', maxIssuesPerNight: 1, nightTokenCap: 100, shiftHours: 1, dryRun: false }, deps: deps.deps });
   const shift = JSON.parse(fs.readFileSync(path.join(stateDir, 'shift.json'), 'utf8'));
+  const ledger = JSON.parse(fs.readFileSync(path.join(stateDir, 'ledger.json'), 'utf8'));
+  assert.deepEqual(callOrder, ['A']);
+  assert.equal(ledger[0].key, 'A');
   assert.equal(shift.resumes, 1);
 });
 

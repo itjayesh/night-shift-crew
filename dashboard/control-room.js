@@ -21,6 +21,34 @@ function esc(text) {
   return String(text ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function clear(node) {
+  node.replaceChildren();
+  return node;
+}
+
+function appendIcon(container, svg) {
+  const template = document.createElement('template');
+  template.innerHTML = svg;
+  container.append(template.content.cloneNode(true));
+}
+
+function safeHref(url) {
+  if (!url) return '#';
+  try {
+    const parsed = new URL(url, window.location.origin);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '#';
+  } catch {
+    return '#';
+  }
+}
+
 function fmtElapsed(totalSeconds) {
   const seconds = Math.max(0, Math.floor(totalSeconds || 0));
   const hours = String(Math.floor(seconds / 3600)).padStart(2, '0');
@@ -62,17 +90,16 @@ function statCards(data) {
 }
 
 function renderStats(data) {
-  $('stats').innerHTML = statCards(data).map((card) => `
-    <article class="stat-card tone-${card.tone}">
-      <div class="stat-topline">
-        <p class="stat-label">${esc(card.label)}</p>
-        <p class="stat-pct mono">${card.pct}</p>
-      </div>
-      <div class="stat-bottomline">
-        <p class="stat-value">${esc(card.value)}</p>
-      </div>
-    </article>
-  `).join('');
+  const root = clear($('stats'));
+  for (const card of statCards(data)) {
+    const article = el('article', `stat-card tone-${card.tone}`);
+    const topline = el('div', 'stat-topline');
+    topline.append(el('p', 'stat-label', card.label), el('p', 'stat-pct mono', card.pct));
+    const bottomline = el('div', 'stat-bottomline');
+    bottomline.append(el('p', 'stat-value', String(card.value)));
+    article.append(topline, bottomline);
+    root.append(article);
+  }
 }
 
 function crewState(data) {
@@ -116,21 +143,23 @@ function crewState(data) {
 
 function renderCrew(data) {
   const items = crewState(data);
-  $('crew').innerHTML = items.map((card, index) => `
-    <article class="crew-card ${card.tone === 'working' ? 'working' : ''}">
-      <div class="crew-card-head">
-        <div class="crew-title-row">
-          <div class="crew-icon">${card.icon}</div>
-          <h3>${esc(card.name)}</h3>
-        </div>
-        <span class="state-badge ${card.tone}">${esc(card.state)}</span>
-      </div>
-      <p class="crew-job">${esc(card.job)}</p>
-      <div class="crew-divider"></div>
-      <p class="crew-task mono">${esc(card.task)}</p>
-      ${index < items.length - 1 ? '<div class="crew-arrow mono" aria-hidden="true">→</div>' : ''}
-    </article>
-  `).join('');
+  const root = clear($('crew'));
+  items.forEach((card, index) => {
+    const article = el('article', `crew-card ${card.tone === 'working' ? 'working' : ''}`.trim());
+    const head = el('div', 'crew-card-head');
+    const titleRow = el('div', 'crew-title-row');
+    const icon = el('div', 'crew-icon');
+    appendIcon(icon, card.icon);
+    titleRow.append(icon, el('h3', '', card.name));
+    head.append(titleRow, el('span', `state-badge ${card.tone}`, card.state));
+    article.append(head, el('p', 'crew-job', card.job), el('div', 'crew-divider'), el('p', 'crew-task mono', card.task));
+    if (index < items.length - 1) {
+      const arrow = el('div', 'crew-arrow mono', '→');
+      arrow.setAttribute('aria-hidden', 'true');
+      article.append(arrow);
+    }
+    root.append(article);
+  });
 }
 
 function checklistState(data) {
@@ -146,46 +175,64 @@ function checklistState(data) {
   ];
 }
 
-function checklistIcon(status) {
-  if (status === 'done') return '<span class="check-icon done">✓</span>';
-  if (status === 'active') return '<span class="check-icon active"></span>';
-  if (status === 'failed') return '<span class="check-icon failed">×</span>';
-  return '<span class="check-icon waiting"></span>';
-}
-
-function statusBadge(status) {
-  return `<span class="job-status-badge ${esc(status || 'idle')}">${esc(status || 'idle')}</span>`;
-}
-
 function renderCurrentJob(data) {
   const current = data.current;
+  const root = $('current-job');
   if (!current) {
-    $('current-job').innerHTML = '';
+    clear(root);
     return;
   }
   const prLink = current.pr ? `https://github.com/${data.repo}/pull/${current.pr}` : null;
-  $('current-job').innerHTML = `
-    <div class="current-header-row">
-      <div class="chip-row">
-        <span class="code-chip mono">${esc(current.branch || 'no branch yet')}</span>
-        <span class="code-chip mono">${esc(current.file || 'repo')}</span>
-        <span class="code-chip mono">${esc(current.rule || current.key)}</span>
-      </div>
-      ${prLink ? `<a class="pr-link mono" href="${prLink}" target="_blank" rel="noreferrer">PR #${current.pr}</a>` : ''}
-    </div>
-    <p class="issue-message">${esc(current.message || 'No issue details yet.')}</p>
-    <p class="issue-summary">${esc(current.summary || 'Tirion is moving the current issue forward one safe step at a time.')}</p>
-    <div class="current-layout">
-      <div class="current-meta">
-        <div class="meta-pair"><span class="meta-label">Issue</span><span class="mono">${esc(current.key || '—')}</span></div>
-        <div class="meta-pair"><span class="meta-label">Line</span><span class="mono">${esc(current.line ?? '—')}</span></div>
-        <div class="meta-pair"><span class="meta-label">Status</span>${statusBadge(current.status)}</div>
-      </div>
-      <div class="checklist" aria-label="Current issue progress">
-        ${checklistState(data).map((item, index, items) => `<div class="check-step ${item.state}">${checklistIcon(item.state)}${index < items.length - 1 ? '<span class="check-step-line" aria-hidden="true"></span>' : ''}<span class="check-label">${esc(item.label)}</span></div>`).join('')}
-      </div>
-    </div>
-  `;
+  clear(root);
+  const headerRow = el('div', 'current-header-row');
+  const chipRow = el('div', 'chip-row');
+  chipRow.append(
+    el('span', 'code-chip mono', current.branch || 'no branch yet'),
+    el('span', 'code-chip mono', current.file || 'repo'),
+    el('span', 'code-chip mono', current.rule || current.key),
+  );
+  headerRow.append(chipRow);
+  if (prLink) {
+    const link = el('a', 'pr-link mono', `PR #${current.pr}`);
+    link.setAttribute('href', safeHref(prLink));
+    link.setAttribute('target', '_blank');
+    link.setAttribute('rel', 'noreferrer');
+    headerRow.append(link);
+  }
+  const layout = el('div', 'current-layout');
+  const meta = el('div', 'current-meta');
+  const issuePair = el('div', 'meta-pair');
+  issuePair.append(el('span', 'meta-label', 'Issue'), el('span', 'mono', current.key || '—'));
+  const linePair = el('div', 'meta-pair');
+  linePair.append(el('span', 'meta-label', 'Line'), el('span', 'mono', String(current.line ?? '—')));
+  const statusPair = el('div', 'meta-pair');
+  statusPair.append(el('span', 'meta-label', 'Status'));
+  const badge = el('span', `job-status-badge ${current.status || 'idle'}`, current.status || 'idle');
+  statusPair.append(badge);
+  meta.append(issuePair, linePair, statusPair);
+  const checklist = el('div', 'checklist');
+  checklist.setAttribute('aria-label', 'Current issue progress');
+  checklistState(data).forEach((item, index, items) => {
+    const step = el('div', `check-step ${item.state}`);
+    const icon = el('span', `check-icon ${item.state}`);
+    if (item.state === 'done') icon.textContent = '✓';
+    if (item.state === 'failed') icon.textContent = '×';
+    step.append(icon);
+    if (index < items.length - 1) {
+      const line = el('span', 'check-step-line');
+      line.setAttribute('aria-hidden', 'true');
+      step.append(line);
+    }
+    step.append(el('span', 'check-label', item.label));
+    checklist.append(step);
+  });
+  layout.append(meta, checklist);
+  root.append(
+    headerRow,
+    el('p', 'issue-message', current.message || 'No issue details yet.'),
+    el('p', 'issue-summary', current.summary || 'Tirion is moving the current issue forward one safe step at a time.'),
+    layout,
+  );
 }
 
 function logClass(item) {
@@ -199,69 +246,82 @@ function logClass(item) {
 function renderLog(log) {
   const root = $('log');
   const shouldStick = state.logPinnedBottom;
-  root.innerHTML = log.map((item) => `
-    <article class="log-row ${logClass(item)}">
-      <div class="log-time mono">${fmtClock(item.ts)}</div>
-      <div class="actor-tag ${actorTone[item.actor] || 'crew'} mono">${esc(item.actor || 'crew')}</div>
-      <div class="log-message-wrap">
-        ${/picked up again:/i.test(item.message || '') ? '<span class="resume-tag mono">RESUMED</span>' : ''}
-        <p class="log-message">${esc(item.message || '')}</p>
-      </div>
-    </article>
-  `).join('');
+  clear(root);
+  for (const item of log) {
+    const article = el('article', `log-row ${logClass(item)}`.trim());
+    article.append(el('div', 'log-time mono', fmtClock(item.ts)));
+    article.append(el('div', `actor-tag ${actorTone[item.actor] || 'crew'} mono`, item.actor || 'crew'));
+    const wrap = el('div', 'log-message-wrap');
+    if (/picked up again:/i.test(item.message || '')) wrap.append(el('span', 'resume-tag mono', 'RESUMED'));
+    wrap.append(el('p', 'log-message', item.message || ''));
+    article.append(wrap);
+    root.append(article);
+  }
   if (shouldStick) root.scrollTop = root.scrollHeight;
 }
 
 function checkpointDots(data) {
-  const current = data.current;
   const points = Math.max(1, Number(data.lastCheckpoint?.superstep || 0));
   const offset = Math.max(1, points - 3);
   return Array.from({ length: 4 }, (_, index) => {
     const step = offset + index;
     const active = step === points;
-    return `<div class="checkpoint-node ${active ? 'active' : ''}"><span class="checkpoint-dot"></span><span class="checkpoint-label mono">#${step}</span></div>`;
-  }).join('');
+    const node = el('div', `checkpoint-node ${active ? 'active' : ''}`.trim());
+    node.append(el('span', 'checkpoint-dot'), el('span', 'checkpoint-label mono', `#${step}`));
+    return node;
+  });
 }
 
 function renderCrash(data) {
-  $('crash').innerHTML = `
-    <div class="crash-topline">
-      <p class="crash-sentence">If this machine dies, the crew picks up from the last saved step.</p>
-      <p class="mono crash-resumes">resumes ${esc(data.resumes)}</p>
-    </div>
-    <div class="checkpoint-line">${checkpointDots(data)}</div>
-    <p class="checkpoint-detail mono">${data.lastCheckpoint ? `${esc(data.lastCheckpoint.issueKey)} · step ${esc(data.lastCheckpoint.superstep)}` : 'No checkpoint yet'}</p>
-  `;
+  const root = clear($('crash'));
+  const topline = el('div', 'crash-topline');
+  topline.append(el('p', 'crash-sentence', 'If this machine dies, the crew picks up from the last saved step.'));
+  topline.append(el('p', 'mono crash-resumes', `resumes ${data.resumes}`));
+  const checkpointLine = el('div', 'checkpoint-line');
+  checkpointLine.append(...checkpointDots(data));
+  root.append(topline, checkpointLine, el('p', 'checkpoint-detail mono', data.lastCheckpoint ? `${data.lastCheckpoint.issueKey} · step ${data.lastCheckpoint.superstep}` : 'No checkpoint yet'));
 }
 
 function renderGate(data) {
   const tone = data.gate?.status === 'OK' ? 'good' : data.gate?.status ? 'bad' : 'idle';
   const project = data.sonarProject ? `https://sonarcloud.io/project/overview?id=${encodeURIComponent(data.sonarProject)}` : null;
-  $('gate').innerHTML = `
-    <div class="gate-topline">
-      <div>
-        <p class="gate-label">${data.gate?.status === 'OK' ? 'PASSED' : data.gate?.status === 'ERROR' ? 'FAILED' : 'WAITING'}</p>
-        <p class="gate-caption">SonarQube automated verification</p>
-      </div>
-      <div class="gate-badge ${tone}">${data.gate?.status === 'OK' ? 'PASSED' : data.gate?.status === 'ERROR' ? 'FAILED' : 'WAITING'}</div>
-    </div>
-    <div class="gate-conditions">
-      ${(data.gate?.conditions || []).map((condition) => `<div class="condition-row"><span>${esc(condition.metricKey)}</span><span class="mono">${esc(condition.actual)} / ${esc(condition.threshold)}</span></div>`).join('') || '<p class="muted-copy">Waiting for the latest PR gate result.</p>'}
-    </div>
-    ${project ? `<a class="sonar-link mono" href="${project}" target="_blank" rel="noreferrer">Open SonarQube project</a>` : ''}
-  `;
+  const root = clear($('gate'));
+  const topline = el('div', 'gate-topline');
+  const labelWrap = el('div');
+  const status = data.gate?.status === 'OK' ? 'PASSED' : data.gate?.status === 'ERROR' ? 'FAILED' : 'WAITING';
+  labelWrap.append(el('p', 'gate-label', status), el('p', 'gate-caption', 'SonarQube automated verification'));
+  topline.append(labelWrap, el('div', `gate-badge ${tone}`, status));
+  const conditions = el('div', 'gate-conditions');
+  if ((data.gate?.conditions || []).length) {
+    for (const condition of data.gate.conditions) {
+      const row = el('div', 'condition-row');
+      row.append(el('span', '', condition.metricKey), el('span', 'mono', `${condition.actual} / ${condition.threshold}`));
+      conditions.append(row);
+    }
+  } else {
+    conditions.append(el('p', 'muted-copy', 'Waiting for the latest PR gate result.'));
+  }
+  root.append(topline, conditions);
+  if (project) {
+    const link = el('a', 'sonar-link mono', 'Open SonarQube project');
+    link.setAttribute('href', safeHref(project));
+    link.setAttribute('target', '_blank');
+    link.setAttribute('rel', 'noreferrer');
+    root.append(link);
+  }
 }
 
 function renderEmpty() {
   $('dashboard-content').hidden = true;
-  $('empty-state').hidden = false;
-  $('empty-state').innerHTML = `
-    <div class="empty-moon" aria-hidden="true">
-      <svg viewBox="0 0 48 48"><path d="M30 6a16 16 0 1 0 10 28.5A17.5 17.5 0 1 1 30 6Z" fill="currentColor"/></svg>
-    </div>
-    <h2>Waiting for tonight's shift</h2>
-    <p>The control room will wake up when the crew starts a run. Kick it off with <span class="mono">npm start</span>.</p>
-  `;
+  const emptyState = $('empty-state');
+  emptyState.hidden = false;
+  clear(emptyState);
+  const moon = el('div', 'empty-moon');
+  moon.setAttribute('aria-hidden', 'true');
+  appendIcon(moon, '<svg viewBox="0 0 48 48"><path d="M30 6a16 16 0 1 0 10 28.5A17.5 17.5 0 1 1 30 6Z" fill="currentColor"/></svg>');
+  const paragraph = el('p');
+  paragraph.append('The control room will wake up when the crew starts a run. Kick it off with ', el('span', 'mono', 'npm start'), '.');
+  emptyState.append(moon, el('h2', '', "Waiting for tonight's shift"), paragraph);
 }
 
 function showDashboard() {
@@ -319,5 +379,11 @@ $('log').addEventListener('scroll', () => {
   state.logPinnedBottom = root.scrollTop + root.clientHeight >= root.scrollHeight - 24;
 });
 
-refresh();
-state.pollTimer = setInterval(refresh, 5000);
+refresh().catch((error) => {
+  console.error(error);
+});
+state.pollTimer = setInterval(() => {
+  refresh().catch((error) => {
+    console.error(error);
+  });
+}, 5000);

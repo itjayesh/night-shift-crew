@@ -1,7 +1,14 @@
 import { runAgent } from '@future-agi/omega-core';
 
 function stripCodeFences(text) {
-  return String(text ?? '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '');
+  const trimmed = String(text ?? '').trim();
+  if (!trimmed.startsWith('```')) return trimmed;
+  const firstNewline = trimmed.indexOf('\n');
+  if (firstNewline < 0) return trimmed;
+  const header = trimmed.slice(3, firstNewline).trim();
+  const body = trimmed.slice(firstNewline + 1);
+  if (header && !/^json$/i.test(header)) return trimmed;
+  return body.endsWith('```') ? body.slice(0, -3).trimEnd() : trimmed;
 }
 
 function parseJson(text) {

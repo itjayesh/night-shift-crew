@@ -1,0 +1,12 @@
+Work in the repository at C:\Users\Jayesh\night-shift (absolute path). Do not touch .env, state/, runs/ or reports/.
+
+SonarQube Cloud fails this repo's quality gate. Fix exactly these 13 findings with the smallest correct changes, keeping behaviour and the look of the dashboard identical:
+
+1. jssecurity:S5696 "DOM XSS via unsanitized user input" in dashboard/control-room.js lines 65, 119, 167, 202, 227, 240 and dashboard/report.js line 126.
+   The pages fill HTML with data from /api/state, /api/log and /api/report (log messages, issue messages, PR titles, file paths come from outside). Stop assigning strings built from that data to innerHTML / outerHTML / insertAdjacentHTML. Build the elements with document.createElement, set text with textContent, set attributes with setAttribute (for links, only allow http: or https: URLs, otherwise use "#"). A small shared helper inside each file such as el(tag, className, text) is fine. Keep the same element structure, class names and order so app.css still applies.
+2. javascript:S9383 "Promises must be awaited or end with .catch" in dashboard/control-room.js line 322, dashboard/report.js line 144, src/crew.mjs lines 222 and 223. Add a .catch handler that logs the error (in the browser: console.error; in crew.mjs: write it with the existing log function or console.error) or use void where the promise is deliberately fire-and-forget and already handles its own errors. Do not change what the code does when things succeed.
+3. javascript:S8786 "Simplify this regular expression, super-linear backtracking" in dashboard/report.js line 17 and src/planner.mjs line 4. Rewrite each regex (or replace it with simple string code) so it cannot backtrack badly but matches the same inputs as before.
+4. test/crew.test.mjs: every subtest passes but the file never exits (node --test reports "test timed out"). Find the timer, interval, server or open handle that keeps the process alive (for example the 10-minute heartbeat setInterval in src/crew.mjs or a STOP-file watcher) and make sure it is cleared when runShift returns, or call .unref() on it. Fix it in src/crew.mjs if the leak is there, otherwise in the test.
+
+When done, run: node --test --test-timeout=120000 test/workflow.test.mjs test/planner.test.mjs test/reporter.test.mjs test/crew.test.mjs test/log.test.mjs test/server.test.mjs test/github.integration.test.mjs
+All tests must pass and the run must exit by itself. Reply with one line per finding saying what you changed.

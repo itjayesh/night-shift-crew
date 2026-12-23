@@ -219,9 +219,19 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     console.log(`stopped by signal ${name}; checkpoints are saved, next start resumes`);
     process.exit(130);
   };
-  process.on('SIGINT', () => { stop('SIGINT'); });
-  process.on('SIGTERM', () => { stop('SIGTERM'); });
-  runShift({ rootDir: process.cwd(), config, deps: { github: null, sonar: null, runTirionFix, runAgentFn: undefined, sleep, now: () => Date.now(), exec: defaultExec } }).catch((error) => {
+  process.on('SIGINT', () => {
+    void stop('SIGINT').catch((error) => {
+      console.error(error);
+      process.exit(1);
+    });
+  });
+  process.on('SIGTERM', () => {
+    void stop('SIGTERM').catch((error) => {
+      console.error(error);
+      process.exit(1);
+    });
+  });
+  void runShift({ rootDir: process.cwd(), config, deps: { github: null, sonar: null, runTirionFix, runAgentFn: undefined, sleep, now: () => Date.now(), exec: defaultExec } }).catch((error) => {
     console.error(error.message);
     process.exit(1);
   });
